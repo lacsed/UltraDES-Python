@@ -150,8 +150,12 @@ bisimulation.is_observationally_equivalent(G1, G2, ["tau"])
  
  ## Try UltraDES-Python
  
-<a href="https://colab.research.google.com/drive/1g4vS4Yppzk8nzfzyO8Kna93LkOqxXYNc?usp=sharing"><img src="https://img.shields.io/static/v1?label=Go%20to&message=Colab%20NB&color=purple&style=for-the-badge"></a>
-<a href="https://colab.research.google.com/drive/1W3pWzNkyg1MMmAing3wZjBERyUJLpXN1?usp=sharing"><img src="https://img.shields.io/static/v1?label=Go%20to&message=Examples&color=pink&style=for-the-badge"></a>
+<a href="https://colab.research.google.com/github/lacsed/UltraDES-Python/blob/master/examples/UltraDES_Python_3_0_0_Examples.ipynb"><img src="https://img.shields.io/static/v1?label=Go%20to&message=Examples%203.0.0&color=blue&style=for-the-badge"></a>
+
+The notebook covers the classic functions and the new 3.0.0 features (compositional and symbolic synthesis, CIF, opacity, detectability, bisimulation, ULDS). The older notebooks were written for UltraDES-Python 0.0.7 and are kept for reference:
+
+<a href="https://colab.research.google.com/drive/1g4vS4Yppzk8nzfzyO8Kna93LkOqxXYNc?usp=sharing"><img src="https://img.shields.io/static/v1?label=Legacy&message=Colab%20NB&color=purple&style=for-the-badge"></a>
+<a href="https://colab.research.google.com/drive/1W3pWzNkyg1MMmAing3wZjBERyUJLpXN1?usp=sharing"><img src="https://img.shields.io/static/v1?label=Legacy&message=Examples&color=pink&style=for-the-badge"></a>
 
 ## Flexible Python inputs
 
