@@ -26,6 +26,10 @@ if _major:
 
 
 def pytest_report_header(config):
-    import System
+    try:
+        import System
 
-    return f".NET runtime: {System.Environment.Version}"
+        version = str(System.Environment.Version)
+    except ImportError:  # pythonnet runtime not loaded by this hook
+        version = "not loaded"
+    return f".NET runtime: {version}"
