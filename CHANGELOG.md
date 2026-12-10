@@ -1,0 +1,68 @@
+# Changelog
+
+All notable changes to UltraDES-Python are documented in this file.
+
+## [3.0.0] - unreleased
+
+The Python binding now tracks UltraDES 3.0.0 and uses its version number.
+
+### Added
+- `ultrades.symbolic`: BDD-based supervisor synthesis (`monolithic_supervisor`,
+  `compositional_modular_supervisors`, `is_conflicting`), a `synthesis_options`
+  builder that accepts enum names as strings (variable order, edge order,
+  reachability algorithm, state-exclusion application, nonblocking, reachable-state
+  computation, BDD table sizes), `state_exclusion`, supervisor queries
+  (`initial_state`, `is_allowed`, `is_reachable`, `is_enabled`, `enabled_events`,
+  `step`, `to_automaton`) and `statistics`.
+- `ultrades.cif`: Eclipse ESCET CIF import (`read_cif`, `parse_cif` with an optional
+  import resolver), data-based symbolic synthesis (`synthesize`), explicit
+  plant/specification construction (`to_plant_and_specification`), model and
+  supervisor helpers (`model_summary`, `valuation`, `enabled_events`, `successors`,
+  state counts) and the `CifParseException`, `CifUnsupportedException` and
+  `CifEvaluationException` types.
+- `ultrades.opacity`: initial-state, current-state, K-step and initial-final-state
+  opacity with an `initial_states` argument (`None`, `"all"` or an iterable).
+- `ultrades.detectability`: strong, weak, strong periodic and weak periodic
+  detectability and `create_detector`, with `initial_states`.
+- `ultrades.bisimulation`: bisimulation and observation equivalence checks,
+  partitions and quotients.
+- `ultrades.automata`: `compositional_modular_supervisors`,
+  `is_conflicting_compositional`, `read_bin_legacy`, `write_bin_legacy` and
+  `allow_unsafe_binary_formatter`.
+- `ultrades.__version__` and `ultrades.runtime_info()`.
+
+### Changed
+- The UltraDES NuGet package defaults to version 3.0.0 instead of the newest stable
+  release. `ULTRADES_NUGET_VERSION` still overrides it; `latest` restores the old
+  behavior.
+- The UltraDES 3.0.0 dependencies that the .NET runtime may not provide
+  (`System.Formats.Nrbf` 10.0.15, `System.Reflection.Metadata` and
+  `System.Collections.Immutable` 10.0.15, `Microsoft.Bcl.HashCode` 6.0.0 and
+  `Newtonsoft.Json` 13.0.3) are downloaded into the same user cache and resolved on
+  demand through a dedicated `AssemblyLoadContext`.
+- Behavior inherited from UltraDES 3.0.0:
+  - `write_bin` writes ULDS v1; `read_bin` detects ULDS and UltraDES 2.x
+    (`BinaryFormatter`) files and reads the latter without `BinaryFormatter`.
+  - Opacity checks use `{initial state}` as the set of possible initial states;
+    pass `initial_states="all"` (in `ultrades.opacity`) for the previous setting.
+  - Many algorithm fixes (product, projection/determinization, controllability,
+    file I/O, Petri nets, minimization); see the UltraDES changelog.
+
+### Fixed
+- `initial_state_opacity`, `current_step_opacity`, `k_steps_opacity` and
+  `initial_final_state_opacity` raised `TypeError` because they passed lists where
+  UltraDES expects hash sets.
+- Composite states (for example from `parallel_composition`) were displayed as
+  `UltraDES.AbstractState[]`.
+- `read_bin` failed with `FileNotFoundException` for `System.Formats.Nrbf` on
+  UltraDES 2.x files.
+
+### Migration notes
+- Files written by `write_bin` can no longer be read by UltraDES 2.x. Use
+  `write_bin_legacy` (needs .NET 8 and `allow_unsafe_binary_formatter(True)`;
+  unavailable on .NET 9+) if you must exchange files with old versions.
+- If opacity results changed after upgrading, the reason is the new default set of
+  initial states; use `ultrades.opacity.<check>(..., initial_states="all")`.
+
+## [0.0.7]
+- Previous release.
