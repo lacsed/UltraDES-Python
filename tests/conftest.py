@@ -8,7 +8,7 @@ import json
 import os
 import tempfile
 
-_major = os.environ.get("ULTRADES_TEST_DOTNET")
+_major = os.environ.get("ULTRADES_TEST_DOTNET", "").strip()
 if _major:
     import pythonnet
 
@@ -23,6 +23,9 @@ if _major:
     with open(_path, "w", encoding="utf-8") as handle:
         json.dump(_config, handle)
     pythonnet.load("coreclr", runtime_config=_path)
+else:
+    # Load the runtime pythonnet picks by default (as the library does).
+    import ultrades  # noqa: F401
 
 
 def pytest_report_header(config):
@@ -31,5 +34,5 @@ def pytest_report_header(config):
 
         version = str(System.Environment.Version)
     except ImportError:  # pythonnet runtime not loaded by this hook
-        version = "not loaded"
+        version = "unknown"
     return f".NET runtime: {version}"
