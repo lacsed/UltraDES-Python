@@ -96,7 +96,11 @@ def _object_name(obj):
 
     for attribute in ("Name", "Alias", "S"):
         if hasattr(obj, attribute):
-            return str(getattr(obj, attribute))
+            value = getattr(obj, attribute)
+            # Composite states (e.g. CompoundState) expose ``S`` as an array of
+            # component states; their display name is ``str(obj)``.
+            if isinstance(value, str):
+                return value
     return str(obj)
 
 
@@ -189,6 +193,51 @@ def _to_state_tuple_list(pairs, state_source=None):
             resolved_destination = _as_state(destination, state_source)
         tuple_list.Add(tuple_type(resolved_origin, resolved_destination))
     return tuple_list
+
+
+def _resolve_abstract_state(item, state_source):
+    if isinstance(item, PythonState):
+        return item._to_csharp()
+    if isinstance(item, AbstractState):
+        return item
+    if state_source is None:
+        raise TypeError("States must be UltraDES states when no automaton context is provided.")
+    return _as_state(item, state_source)
+
+
+def _to_abstract_state_hashset(states, state_source=None):
+    """Return a ``HashSet<AbstractState>`` (the type used by the 3.0.0 C# API)."""
+
+    state_source = _normalize_source(state_source)
+    hashset = HashSet[AbstractState]()
+    for item in _as_iterable(states):
+        hashset.Add(_resolve_abstract_state(item, state_source))
+    return hashset
+
+
+def _to_state_pair_hashset(pairs, state_source=None):
+    """Return a ``HashSet<(AbstractState, AbstractState)>`` of secret state pairs."""
+
+    state_source = _normalize_source(state_source)
+    tuple_type = ValueTuple[AbstractState, AbstractState]
+    hashset = HashSet[ValueTuple[AbstractState, AbstractState]]()
+    for origin, destination in pairs:
+        hashset.Add(
+            tuple_type(
+                _resolve_abstract_state(origin, state_source),
+                _resolve_abstract_state(destination, state_source),
+            )
+        )
+    return hashset
+
+
+def _to_automaton_list(value, argument):
+    """Return a ``List<DeterministicFiniteAutomaton>`` from one automaton or an iterable."""
+
+    result = List[DeterministicFiniteAutomaton]()
+    for automaton in _automata(value, argument):
+        result.Add(automaton)
+    return result
 
 
 def load_viz_js():
@@ -686,10 +735,65 @@ def write_xml(G, path):
     G.ToXMLFile(os.fspath(path))
 
 def read_bin(path):
+    """Read an automaton from an UltraDES binary file.
+
+    Since UltraDES 3.0.0 the format is detected automatically: files written by
+    :func:`write_bin` (ULDS v1) and files written by UltraDES 2.x with
+    ``BinaryFormatter`` are both accepted. Legacy files are decoded with a safe
+    ``System.Formats.Nrbf`` reader (no type is instantiated from the file); the
+    assembly is downloaded together with UltraDES on first use.
+    """
     return DeterministicFiniteAutomaton.DeserializeAutomaton(os.fspath(path))
 
 def write_bin(G, path):
+    """Write ``G`` to ``path`` in the compact ULDS v1 binary format.
+
+    Since UltraDES 3.0.0 this no longer uses ``BinaryFormatter``. ULDS files
+    cannot be read by UltraDES 2.x; use :func:`write_bin_legacy` when an older
+    tool must read the file.
+    """
     G.SerializeAutomaton(os.fspath(path))
+
+
+def read_bin_legacy(path):
+    """Read an automaton written by UltraDES 2.x (``BinaryFormatter`` format).
+
+    Prefer :func:`read_bin`, which detects legacy files automatically through a
+    safe reader. This function calls the deprecated
+    ``DeterministicFiniteAutomaton.DeserializeAutomatonLegacy`` method, which
+    uses ``BinaryFormatter`` itself: it is unavailable on .NET 9 or later and,
+    on .NET 8, requires ``allow_unsafe_binary_formatter(True)``. Only use it on
+    trusted files.
+    """
+    return DeterministicFiniteAutomaton.DeserializeAutomatonLegacy(os.fspath(path))
+
+
+def write_bin_legacy(G, path):
+    """Write ``G`` in the UltraDES 2.x ``BinaryFormatter`` format.
+
+    Intended only for exchanging files with tools still on UltraDES 2.x. It
+    calls the deprecated ``SerializeAutomatonLegacy`` method, which needs
+    ``BinaryFormatter``: it raises on .NET 9 or later and, on .NET 8, requires
+    ``allow_unsafe_binary_formatter(True)`` first.
+    """
+    G.SerializeAutomatonLegacy(os.fspath(path))
+
+
+def allow_unsafe_binary_formatter(enabled=True):
+    """Toggle the .NET 8 ``EnableUnsafeBinaryFormatterSerialization`` switch.
+
+    ``BinaryFormatter`` is insecure for untrusted input and is disabled by
+    default on modern .NET. This sets the process-wide ``AppContext`` switch
+    that .NET 8 honors so :func:`read_bin_legacy`/:func:`write_bin_legacy` can
+    run. It has no effect on .NET 9 or later, where ``BinaryFormatter`` was
+    removed. Not needed for :func:`read_bin`, which reads legacy files safely.
+    """
+    from System import AppContext
+
+    AppContext.SetSwitch(
+        "System.Runtime.Serialization.EnableUnsafeBinaryFormatterSerialization",
+        bool(enabled),
+    )
 
 def write_fm(G, path):
     G.ToFM(os.fspath(path))
@@ -824,6 +928,11 @@ def initial_state_opacity(G, unobservable_events, secret_states):
     
     Returns:
         Tuple: (is_opaque, estimator)
+
+    Note:
+        Since UltraDES 3.0.0 the estimator starts from the automaton's initial
+        state (before, every state was a possible initial state). Use
+        :mod:`ultrades.opacity` to pass another set of initial states.
     """
     # Convert unobservable events
     events_hashset = HashSet[AbstractEvent]()
@@ -842,7 +951,7 @@ def initial_state_opacity(G, unobservable_events, secret_states):
             states_list.Add(_as_state(st, G.States))
 
     result, estimator = OpacityAlgorithms.InitialStateOpacity(
-        G, events_hashset, states_list
+        G, events_hashset, _to_abstract_state_hashset(states_list)
     )
     return bool(result), estimator
 
@@ -859,6 +968,11 @@ def current_step_opacity(G, unobservable_events, secret_states):
     
     Returns:
         Tuple: (is_opaque, estimator)
+
+    Note:
+        Since UltraDES 3.0.0 the estimator starts from the automaton's initial
+        state (before, every state was a possible initial state). Use
+        :mod:`ultrades.opacity` to pass another set of initial states.
     """
     # Convert unobservable events
     events_hashset = HashSet[AbstractEvent]()
@@ -877,7 +991,7 @@ def current_step_opacity(G, unobservable_events, secret_states):
             states_list.Add(_as_state(st, G.States))
 
     result, estimator = OpacityAlgorithms.CurrentStepOpacity(
-        G, events_hashset, states_list
+        G, events_hashset, _to_abstract_state_hashset(states_list)
     )
     return bool(result), estimator
 
@@ -895,6 +1009,11 @@ def initial_final_state_opacity(G, unobservable_events, secret_state_pairs):
     
     Returns:
         Tuple: (is_opaque, estimator)
+
+    Note:
+        Since UltraDES 3.0.0 the estimator starts from the automaton's initial
+        state (before, every state was a possible initial state). Use
+        :mod:`ultrades.opacity` to pass another set of initial states.
     """
     # Convert unobservable events
     events_hashset = HashSet[AbstractEvent]()
@@ -912,8 +1031,13 @@ def initial_final_state_opacity(G, unobservable_events, secret_state_pairs):
         dest_csharp = destination._to_csharp() if isinstance(destination, PythonState) else _as_state(destination, G.States)
         tuple_list.Add(tuple_type(origin_csharp, dest_csharp))
 
+    secret_pairs = HashSet[ValueTuple[AbstractState, AbstractState]]()
+    pair_type = ValueTuple[AbstractState, AbstractState]
+    for item in tuple_list:
+        secret_pairs.Add(pair_type(item.Item1, item.Item2))
+
     result, estimator = OpacityAlgorithms.InitialFinalStateOpacity(
-        G, events_hashset, tuple_list
+        G, events_hashset, secret_pairs
     )
     return bool(result), estimator
 
@@ -931,6 +1055,11 @@ def k_steps_opacity(G, unobservable_events, secret_states, k):
     
     Returns:
         Tuple: (is_opaque, estimator)
+
+    Note:
+        Since UltraDES 3.0.0 the estimator starts from the automaton's initial
+        state (before, every state was a possible initial state). Use
+        :mod:`ultrades.opacity` to pass another set of initial states.
     """
     # Convert unobservable events
     events_hashset = HashSet[AbstractEvent]()
@@ -949,6 +1078,99 @@ def k_steps_opacity(G, unobservable_events, secret_states, k):
             states_list.Add(_as_state(st, G.States))
 
     result, estimator = OpacityAlgorithms.KStepsOpacity(
-        G, events_hashset, states_list, k
+        G, events_hashset, _to_abstract_state_hashset(states_list), int(k)
     )
     return bool(result), estimator
+
+
+# === UltraDES 3.0.0: compositional synthesis ===
+def _compositional_statistics(stats):
+    """Convert ``CompositionalSynthesisStatistics`` into a plain dictionary."""
+
+    return {
+        "initial_modules": int(stats.InitialModules),
+        "final_modules": int(stats.FinalModules),
+        "merges": int(stats.Merges),
+        "conflict_checks": int(stats.ConflictChecks),
+        "largest_conflict_check_states": int(stats.LargestConflictCheckStates),
+        "largest_supervisor_states": int(stats.LargestSupervisorStates),
+        "total_supervisor_states": int(stats.TotalSupervisorStates),
+    }
+
+
+def compositional_modular_supervisors(plants, specifications, return_statistics=False):
+    """Synthesize nonconflicting modular supervisors compositionally.
+
+    Starts from one local modular supervisor per specification (local modular
+    control, de Queiroz and Cury [QC00]) and checks the modules for conflict
+    with compositional nonblocking verification: modules are abstracted with
+    conflict-preserving (observation-equivalence based) reductions before being
+    composed, following Flordal and Malik [FM09] and the compositional
+    synthesis framework of Mohajerani, Malik and Fabian [MMF14]. When two
+    modules conflict they are merged and resynthesized, so the returned set is
+    always nonconflicting while staying much smaller than the monolithic
+    supervisor on typical manufacturing models.
+
+    Args:
+        plants: One automaton or an iterable of plant automata.
+        specifications: One automaton or an iterable of specification automata.
+        return_statistics: If true, also return a dictionary with the number
+            of initial/final modules, merges, conflict checks and state counts.
+
+    Returns:
+        list[DeterministicFiniteAutomaton], or ``(supervisors, statistics)``
+        when ``return_statistics`` is true.
+
+    References:
+        [QC00] M. H. de Queiroz and J. E. R. Cury, "Modular Supervisory Control
+        of Large Scale Discrete Event Systems", WODES 2000.
+        doi:10.1007/978-1-4615-4493-7_10
+        [FM09] H. Flordal and R. Malik, "Compositional Verification in
+        Supervisory Control", SIAM J. Control Optim. 48(3), 2009.
+        doi:10.1137/070695526
+        [MMF14] S. Mohajerani, R. Malik and M. Fabian, "A Framework for
+        Compositional Synthesis of Modular Nonblocking Supervisors", IEEE TAC
+        59(1), 2014. doi:10.1109/TAC.2013.2283109
+    """
+    plants_lst = _to_automaton_list(plants, "plants")
+    specs_lst = _to_automaton_list(specifications, "specifications")
+    supervisors, stats = DeterministicFiniteAutomaton.CompositionalModularSupervisor(
+        plants_lst, specs_lst, None
+    )
+    supervisors = list(supervisors)
+    if return_statistics:
+        return supervisors, _compositional_statistics(stats)
+    return supervisors
+
+
+def is_conflicting_compositional(supervisors, return_largest_intermediate=False):
+    """Check whether a set of supervisors is conflicting, compositionally.
+
+    Instead of building the full synchronous product, components are
+    abstracted with conflict-equivalence preserving reductions and composed
+    step by step (Flordal and Malik [FM09]; conflict semantics after Malik,
+    Streader and Reeves [MSR06]). Use it to verify the output of
+    :func:`local_modular_supervisors` and similar modular approaches, where
+    nonconflict is the condition for the modular solution to be optimal
+    (Pena, Cury and Lafortune [PCL09]).
+
+    Args:
+        supervisors: Iterable of automata (supervisors, possibly with plants).
+        return_largest_intermediate: If true, also return the number of states
+            of the largest intermediate automaton built during the check.
+
+    Returns:
+        bool, or ``(is_conflicting, largest_intermediate_states)``.
+
+    References:
+        [FM09] doi:10.1137/070695526; [MSR06] R. Malik, D. Streader and
+        S. Reeves, "Conflicts and Fair Testing", IJFCS 17(4), 2006.
+        doi:10.1142/S012905410600411X; [PCL09] P. N. Pena, J. E. R. Cury and
+        S. Lafortune, "Verification of Nonconflict of Supervisors Using
+        Abstractions", IEEE TAC 54(12), 2009. doi:10.1109/TAC.2009.2031730
+    """
+    automata = _to_automaton_list(supervisors, "supervisors")
+    conflicting, largest = DeterministicFiniteAutomaton.IsConflictingCompositional(automata, 0)
+    if return_largest_intermediate:
+        return bool(conflicting), int(largest)
+    return bool(conflicting)
