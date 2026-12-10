@@ -13,7 +13,10 @@
 ## Before using UltraDES
 
 Requirements: 
-- Supported OS: Windows, MAC OS or Linux (Mono).
+- Supported OS: Windows, MAC OS or Linux.
+- A .NET runtime: .NET 8 or later is recommended (CoreCLR); Mono is used as a fallback.
+- Network access on first use: the UltraDES assembly (version 3.0.0 by default) and
+  its dependencies are downloaded from nuget.org into a per-user cache.
 
 ## First steps
 
@@ -86,6 +89,61 @@ Gp = parallel_composition(G1, G2);
  show_automaton(Gp)
  ```
  
+ ## What's new in 3.0.0
+
+UltraDES-Python 3.0.0 follows [UltraDES 3.0.0](https://www.nuget.org/packages/UltraDES/3.0.0).
+All earlier functions keep their signatures. See [CHANGELOG.md](CHANGELOG.md) for details.
+
+### Compositional and symbolic synthesis
+
+```py
+from ultrades import automata as ua, symbolic
+
+sups = ua.compositional_modular_supervisors(plants, specs)      # nonconflicting modules
+ua.is_conflicting_compositional(sups + plants)                  # False
+
+S = symbolic.monolithic_supervisor(plants, specs,               # BDD-based synthesis
+                                   variable_order="dcsh",
+                                   reachability_algorithm="saturation")
+symbolic.reachable_state_count(S)          # Python int, works for huge state spaces
+x0 = symbolic.initial_state(S)             # one state per plant/specification
+symbolic.enabled_events(S, x0)
+symbolic.statistics(S)                     # BDD sizes, Weighted Event Span, ...
+G = symbolic.to_automaton(S)               # explicit automaton when small enough
+```
+
+### Eclipse ESCET CIF models
+
+```py
+from ultrades import cif
+
+model = cif.read_cif("factory.cif")        # finite-domain CIF 0.9 subset
+sup = cif.synthesize(model)                # data-based symbolic synthesis
+cif.reachable_state_count(sup)
+v = cif.valuation(model, M="idle", R="a")
+cif.enabled_events(sup, v)
+```
+
+### Opacity, detectability and bisimulation
+
+```py
+from ultrades import opacity, detectability, bisimulation
+
+opacity.current_state_opacity(G, ["u"], ["secret"], initial_states="all")
+detectability.is_strongly_detectable(G, ["u"])
+bisimulation.is_observationally_equivalent(G1, G2, ["tau"])
+```
+
+### Behavior changes
+
+- `write_bin` now writes the compact ULDS v1 format; `read_bin` reads both ULDS and
+  UltraDES 2.x files. Use `write_bin_legacy` only for tools still on UltraDES 2.x.
+- The opacity checks now use the automaton's initial state as the set of possible
+  initial states (before, every state). Pass `initial_states="all"` to the functions in
+  `ultrades.opacity` for the old setting.
+- The UltraDES version is pinned to 3.0.0. Set `ULTRADES_NUGET_VERSION=latest` (or a
+  specific version) to override it. `ultrades.runtime_info()` shows what was loaded.
+
  ## More Functions 
  
  See the [Wiki](https://github.com/lacsed/UltraDES-Python/wiki) for more implemented functions.

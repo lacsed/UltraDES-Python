@@ -9,3 +9,6 @@ testes.ipynb
 teste-petri.ipynb
 .ipynb_checkpoints/testes-checkpoint.ipynb
 .ipynb_checkpoints/teste-petri-checkpoint.ipynb
+dist/
+build/
+*.egg-info/
