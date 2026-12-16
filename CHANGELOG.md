@@ -2,6 +2,38 @@
 
 All notable changes to UltraDES-Python are documented in this file.
 
+## [3.1.0] - unreleased
+
+The Python binding now tracks UltraDES 3.1.0 and UltraDES.MaxPlus 3.1.0.
+
+### Added
+- `ultrades.pipes`: `Run`/`SetRun` wrappers for the UltraDES pipe operators (`|` lenient,
+  `>>` strict), `start`, `start_at`, `start_set`, `execute`, `try_execute`, `try_step`.
+- `ultrades.systems`: the `UltraDES.Systems` interfaces (`interfaces`, `implements`) and the
+  generic algorithms (reachability, deadlocks, nonblocking, reversibility, SCCs, traces,
+  `accepts`, `generates`, reachability graph, finite transition systems).
+- `ultrades.petrinets`: builder and markings, incidence matrices, P/T-invariants, structural
+  properties, siphons and traps, state equation, net classes, reachability and minimal
+  coverability graphs, boundedness, liveness levels, home markings, extended nets
+  (inhibitor/reset arcs, capacities), labelled nets, GMEC monitors and admissibility,
+  basis-marking diagnosis, S3PR deadlock prevention, GSPN steady state and timed event graphs.
+- `ultrades.conversions`: DFA/NFA/regular expression/Petri net/EFA/TEG conversions.
+- `ultrades.efa`: extended finite automata with Python operators on guards (`Expr`, `Var`),
+  EFA systems, flattening, symbolic supervisors and guards, CIF export/import, discrete clocks.
+- `ultrades.timed`: activity and timed transition graphs (Brandin-Wonham), controllability with
+  forcible events and supremal controllable sublanguages.
+- `ultrades.maxplus`: bindings for UltraDES.MaxPlus (scalars, vectors, matrices, Kleene star,
+  residuation, Karp/Howard eigenvalues, cyclicity, linear systems, timed event graphs, heaps
+  of pieces, min-plus duality).
+- `ultrades.automata`: event parsing/formatting, deconstruction helpers, `enabled_events`,
+  `step`, `execute`, `try_execute` and conversions to NFA, Petri net and EFA.
+- `add_maxplus_reference()`; `runtime_info()` reports `ultrades_framework` and `maxplus_assembly`.
+
+### Changed
+- Default UltraDES version 3.1.0. The assembly is taken from `lib/net8.0` on .NET 8 or later
+  and from `lib/netstandard2.1` elsewhere, and cached per framework.
+- `Microsoft.Bcl.AsyncInterfaces` 8.0.0 joins the downloaded dependencies.
+
 ## [3.0.0] - unreleased
 
 The Python binding now tracks UltraDES 3.0.0 and uses its version number.
