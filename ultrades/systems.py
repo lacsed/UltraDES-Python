@@ -82,6 +82,23 @@ def _labelled(system: Any):
     return system, generic_arguments(system, "ILabelledTransitionSystem")
 
 
+def _relation(system: Any):
+    system = _system(system)
+    s, l = generic_arguments(system, "ITransitionRelation")
+    return system, ITransitionRelation[s, l](system)
+
+
+def _labelled_view(system: Any):
+    system, (s, l) = _labelled(system)
+    return system, ILabelledTransitionSystem[s, l](system)
+
+
+def _finite_view(system: Any):
+    system = _system(system)
+    s, l = generic_arguments(system, "IFiniteTransitionSystem")
+    return system, IFiniteTransitionSystem[s, l](system)
+
+
 def _labels(system: Any, labels: Iterable[Any], label_type: Any):
     from ultrades.pipes import resolve_label
 
@@ -127,7 +144,8 @@ def state_and_label_types(system: Any) -> Tuple[Any, Any]:
 def alphabet(system: Any) -> List[Any]:
     """The labels (events or transitions) of ``system`` (``ITransitionRelation.Alphabet``)."""
 
-    return to_list(_system(system).Alphabet)
+    _, relation = _relation(system)
+    return to_list(relation.Alphabet)
 
 
 def enabled(system: Any, state: Any) -> List[Any]:
@@ -135,8 +153,8 @@ def enabled(system: Any, state: Any) -> List[Any]:
 
     from ultrades.pipes import resolve_state
 
-    system = _system(system)
-    return to_list(system.Enabled(resolve_state(system, state)))
+    system, relation = _relation(system)
+    return to_list(relation.Enabled(resolve_state(system, state)))
 
 
 def successors(system: Any, state: Any, label: Any) -> List[Any]:
@@ -144,14 +162,15 @@ def successors(system: Any, state: Any, label: Any) -> List[Any]:
 
     from ultrades.pipes import resolve_label, resolve_state
 
-    system = _system(system)
-    return to_list(system.Successors(resolve_state(system, state), resolve_label(system, label)))
+    system, relation = _relation(system)
+    return to_list(relation.Successors(resolve_state(system, state), resolve_label(system, label)))
 
 
 def initial_states(system: Any) -> List[Any]:
     """Initial states of a labelled transition system."""
 
-    return to_list(_system(system).InitialStates)
+    _, labelled = _labelled_view(system)
+    return to_list(labelled.InitialStates)
 
 
 def is_marked(system: Any, state: Any) -> bool:
@@ -159,8 +178,8 @@ def is_marked(system: Any, state: Any) -> bool:
 
     from ultrades.pipes import resolve_state
 
-    system = _system(system)
-    return bool(system.IsMarked(resolve_state(system, state)))
+    system, labelled = _labelled_view(system)
+    return bool(labelled.IsMarked(resolve_state(system, state)))
 
 
 def reachable(system: Any, max_states: int = DEFAULT_MAX_STATES) -> List[Any]:
@@ -245,14 +264,15 @@ def reachability_graph(system: Any, max_states: int = DEFAULT_MAX_STATES):
 def edges(system: Any) -> List[Tuple[Any, Any, Any]]:
     """Edges ``(source, label, target)`` of a finite transition system or reachability graph."""
 
-    system = _system(system)
-    return [(py_value(edge.Item1), py_value(edge.Item2), py_value(edge.Item3)) for edge in system.Edges]
+    _, finite = _finite_view(system)
+    return [(py_value(edge.Item1), py_value(edge.Item2), py_value(edge.Item3)) for edge in finite.Edges]
 
 
 def states(system: Any) -> List[Any]:
     """States of a finite transition system (``IFiniteTransitionSystem.States``)."""
 
-    return to_list(_system(system).States)
+    _, finite = _finite_view(system)
+    return to_list(finite.States)
 
 
 def to_automaton(system: Any, state_namer: Optional[Callable[[Any], str]] = None,
