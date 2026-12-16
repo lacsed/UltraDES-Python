@@ -1174,3 +1174,95 @@ def is_conflicting_compositional(supervisors, return_largest_intermediate=False)
     if return_largest_intermediate:
         return bool(conflicting), int(largest)
     return bool(conflicting)
+
+
+
+# === UltraDES 3.1.0: modern C# conveniences, runs and conversions ===
+def parse_event(text):
+    """Parse an event from text (``Event.Parse``, new in UltraDES 3.1.0).
+
+    The format is ``name`` (controllable) or ``name:u`` (uncontrollable); ``name:c``
+    is also accepted. It is the round-trip form produced by
+    :func:`format_event` with ``"R"``.
+    """
+    return PythonEvent(Event.Parse(str(text)))
+
+
+def try_parse_event(text):
+    """Like :func:`parse_event` but returns ``None`` for invalid text (``Event.TryParse``)."""
+    ok, result = Event.TryParse(str(text), None)
+    return PythonEvent(result) if ok else None
+
+
+def format_event(e, fmt="R"):
+    """Format an event (``Event.ToString(format)``); ``"R"`` gives the parseable form."""
+    csharp = _convert_event_to_csharp(e)
+    return str(csharp.ToString(fmt, None))
+
+
+def deconstruct_event(e):
+    """``(name, controllable)`` of an event (C# ``var (alias, controllability) = e``)."""
+    return _object_name(_convert_event_to_csharp(e)), is_controllable(e)
+
+
+def deconstruct_state(q):
+    """``(name, marked)`` of a state (C# ``var (alias, marking) = q``)."""
+    return _object_name(_convert_state_to_csharp(q)), is_marked(q)
+
+
+def deconstruct_automaton(G):
+    """``(states, events, initial_state)`` of an automaton, as Python facades."""
+    return states(G), events(G), initial_state(G)
+
+
+def enabled_events(G, q):
+    """Events enabled at state ``q`` (object or name) of ``G`` (``EnabledEvents``, 3.1.0)."""
+    return [_wrap_event(e) for e in G.EnabledEvents(_as_state(q, list(G.States)))]
+
+
+def step(G, q, e):
+    """Successor of ``q`` by ``e`` in ``G``, or ``None`` when undefined (``TryStep``, 3.1.0)."""
+    ok, nxt = G.TryStep(_as_state(q, list(G.States)), _as_event(e, list(G.Events)), None)
+    return _wrap_state(nxt) if ok else None
+
+
+def execute(G, *events_):
+    """Strict run from the initial state; returns the final state (``G.Execute``, 3.1.0).
+
+    Raises ``UltraDES.Systems.UndefinedTransitionException`` at the first
+    undefined event. Events can be objects, facades or names. See
+    :mod:`ultrades.pipes` for the ``|`` and ``>>`` operators.
+    """
+    if len(events_) == 1 and isinstance(events_[0], (list, tuple)):
+        events_ = tuple(events_[0])
+    return _wrap_state(G.Execute(_to_event_array(events_, G.Events)))
+
+
+def try_execute(G, events_):
+    """``(ok, final_state)`` of a strict run (``G.TryExecute``, 3.1.0); ``final_state`` is
+    ``None`` when some event is undefined."""
+    sequence = List[AbstractEvent]()
+    for item in _as_iterable(events_):
+        sequence.Add(_as_event(item, list(G.Events)))
+    ok, last = G.TryExecute(sequence, None)
+    return (True, _wrap_state(last)) if ok else (False, None)
+
+
+def to_nfa(G):
+    """The automaton as a ``NondeterministicFiniteAutomaton`` (3.1.0)."""
+    return G.ToNondeterministicFiniteAutomaton()
+
+
+def to_petri_net(G):
+    """The automaton as a state-machine ``LabeledPetriNet`` (3.1.0)."""
+    return G.ToPetriNet()
+
+
+def to_efa(G, name=None):
+    """The automaton as an ``ExtendedFiniteAutomaton`` without variables (3.1.0)."""
+    return G.ToExtendedFiniteAutomaton(name)
+
+
+def to_efa_system(G):
+    """The automaton as a one-plant ``EfaSystem`` (3.1.0)."""
+    return G.ToEfaSystem()
