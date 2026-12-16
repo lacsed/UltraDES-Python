@@ -1,4 +1,4 @@
-"""Shared conversion helpers for the UltraDES 3.0.0 wrapper modules."""
+"""Shared conversion helpers for the UltraDES 3.x wrapper modules."""
 from System.Collections.Generic import List
 
 from UltraDES import AbstractState

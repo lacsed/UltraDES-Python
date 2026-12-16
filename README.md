@@ -15,7 +15,8 @@
 Requirements: 
 - Supported OS: Windows, MAC OS or Linux.
 - A .NET runtime: .NET 8 or later is recommended (CoreCLR); Mono is used as a fallback.
-- Network access on first use: the UltraDES assembly (version 3.0.0 by default) and
+- Network access on first use: the UltraDES assembly (version 3.1.1 by default, plus UltraDES.MaxPlus when
+  `ultrades.maxplus` is imported) and
   its dependencies are downloaded from nuget.org into a per-user cache.
 
 ## First steps
@@ -89,6 +90,70 @@ Gp = parallel_composition(G1, G2);
  show_automaton(Gp)
  ```
  
+ ## What's new in 3.1.0
+
+UltraDES-Python 3.1.0 follows [UltraDES 3.1.1](https://www.nuget.org/packages/UltraDES/3.1.1) and
+[UltraDES.MaxPlus 3.1.1](https://www.nuget.org/packages/UltraDES.MaxPlus/3.1.1). The changes are additive:
+existing functions keep their signatures.
+
+### Pipes and common interfaces
+
+```py
+from ultrades import automata as ua, pipes, systems
+
+run = pipes.start(G) | "a" | "b"          # lenient: stops on the first undefined event
+run.is_defined, run.is_marked, run.trace
+pipes.start(G) >> "a" >> "b"              # strict: raises on an undefined event
+systems.interfaces(G)                     # ['IDiscreteEventSystem', ...]
+systems.is_nonblocking(G); systems.reachable(G); systems.traces(G, 3)
+```
+
+### Petri nets
+
+```py
+from ultrades import petrinets as pn
+
+net = pn.build("mutex", [("idle1", "enter1"), ("free", "enter1"), ...], places=[...])
+m0 = pn.marking_of({"idle1": 1, "idle2": 1, "free": 1}, net)
+pn.place_invariants(net); pn.minimal_siphons(net); pn.classify(net)
+pn.is_live(net, m0); pn.liveness_levels(net, m0); pn.bound(net, m0)
+pn.add_monitors(net, m0, pn.gmec({"cs1": 1, "cs2": 1}, 1, net))   # GMEC supervision
+pn.prevent_deadlocks(pn.s3pr_net(...))                             # S3PR siphon control
+pn.diagnose(pn.basis_marking_diagnoser(labelled, {"F1": ["f"]}), [b])
+pn.solve_gspn(pn.gspn(net, timed={"fail": 1.0, "repair": 3.0}), {"up": 1})
+```
+
+Also: extended nets (inhibitor/reset arcs, capacities), labelled nets, state equation,
+coverability graphs, timed event graphs.
+
+### Conversions, EFAs and timed DES
+
+```py
+from ultrades import conversions, efa, timed
+
+conversions.to_dfa(labelled_net); conversions.regex_from_dfa(G); conversions.dfa_to_petri_net(G)
+count = efa.variable("count", 0, 2, 0)
+efa.add_transition(buffer, "b", f1, "b", count < 2, [count.increment()])
+efa.guards(efa.symbolic_supervisor(system))        # {'s1': 'count <= 1', ...}
+ttg = timed.to_timed_transition_graph(atg)         # Brandin-Wonham timed DES
+timed.supremal_controllable_sublanguage(plant, spec, forcible=[j])
+```
+
+### Max-plus algebra
+
+```py
+from ultrades import maxplus as mp
+
+A = mp.matrix([[3, 7], [2, 4]])
+mp.eigenvalue(A)                 # 4.5 (Karp)
+mp.howard(A); mp.cyclicity(A); mp.star(A)
+mp.cycle_time(mp.timed_event_graph(...))
+mp.worst_case_growth_rate(mp.heap_automaton(model), G)
+```
+
+The .NET assemblies are still downloaded from nuget.org on first use (`net8.0` build on
+.NET 8+, `netstandard2.1` elsewhere); `runtime_info()` reports which one was loaded.
+
  ## What's new in 3.0.0
 
 UltraDES-Python 3.0.0 follows [UltraDES 3.0.0](https://www.nuget.org/packages/UltraDES/3.0.0).
@@ -141,7 +206,7 @@ bisimulation.is_observationally_equivalent(G1, G2, ["tau"])
 - The opacity checks now use the automaton's initial state as the set of possible
   initial states (before, every state). Pass `initial_states="all"` to the functions in
   `ultrades.opacity` for the old setting.
-- The UltraDES version is pinned to 3.0.0. Set `ULTRADES_NUGET_VERSION=latest` (or a
+- The UltraDES version was pinned to 3.0.0 (3.1.1 since UltraDES-Python 3.1.0). Set `ULTRADES_NUGET_VERSION=latest` (or a
   specific version) to override it. `ultrades.runtime_info()` shows what was loaded.
 
  ## More Functions 
