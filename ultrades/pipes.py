@@ -38,7 +38,14 @@ from ultrades._interop import as_iterable, func, generic_arguments, name_of, net
 
 from System import Boolean  # noqa: E402
 from UltraDES import AbstractState, DeterministicFiniteAutomaton, NondeterministicFiniteAutomaton  # noqa: E402
-from UltraDES.Systems import Run as _CsRun, RunExtensions, UndefinedTransitionException  # noqa: E402
+from UltraDES.Systems import (  # noqa: E402
+    IDeterministicTransitionRelation,
+    IFiniteTransitionSystem,
+    ITransitionRelation,
+    Run as _CsRun,
+    RunExtensions,
+    UndefinedTransitionException,
+)
 
 __all__ = [
     "Run",
@@ -62,7 +69,11 @@ def _alphabet(system: Any) -> List[Any]:
             return list(getattr(system, attribute))
         except Exception:
             continue
-    return []
+    try:
+        s, l = generic_arguments(system, "ITransitionRelation")
+        return list(ITransitionRelation[s, l](system).Alphabet)
+    except Exception:
+        return []
 
 
 def resolve_label(system: Any, label: Any) -> Any:
@@ -86,7 +97,11 @@ def resolve_state(system: Any, state: Any) -> Any:
     try:
         candidates = list(system.States)
     except Exception:
-        candidates = []
+        try:
+            s, l = generic_arguments(system, "IFiniteTransitionSystem")
+            candidates = list(IFiniteTransitionSystem[s, l](system).States)
+        except Exception:
+            candidates = []
     for candidate in candidates:
         if name_of(candidate) == state or str(candidate) == state:
             return candidate
@@ -152,7 +167,7 @@ class Run:
     def try_step(self, label: Any) -> Optional["Run"]:
         """One strict step that returns ``None`` instead of raising."""
 
-        ok, nxt = self._run.TryStep(resolve_label(self._system, label), None)
+        ok, nxt = self._run.TryStep(resolve_label(self._system, label), self._run)
         return Run(nxt, self._system) if ok else None
 
     def tick(self, tick: Any = None) -> "Run":
@@ -404,5 +419,9 @@ def try_step(system: Any, state: Any, label: Any) -> Optional[Any]:
     """The successor of ``state`` by ``label`` in a deterministic system, or ``None``."""
 
     system = unwrap(system)
-    ok, nxt = system.TryStep(resolve_state(system, state), resolve_label(system, label), None)
+    resolved_state = resolve_state(system, state)
+    resolved_label = resolve_label(system, label)
+    s, l = generic_arguments(system, "IDeterministicTransitionRelation")
+    relation = IDeterministicTransitionRelation[s, l](system)
+    ok, nxt = relation.TryStep(resolved_state, resolved_label, resolved_state)
     return py_value(nxt) if ok else None

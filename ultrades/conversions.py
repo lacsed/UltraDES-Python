@@ -38,6 +38,7 @@ References:
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any, Callable, Iterable, Optional, Sequence, Tuple, Union
 
 from ultrades._interop import func, net_list, unwrap
@@ -85,6 +86,15 @@ def _event_of(event_of: Any):
 
     if event_of is None:
         return None
+    if isinstance(event_of, Mapping):
+        table = event_of
+
+        def lookup(item):
+            if item in table:
+                return table[item]
+            return table.get(str(item), None)
+
+        return func(Transition, AbstractEvent, lookup, unwrap)
     return func(Transition, AbstractEvent, event_of, unwrap)
 
 
