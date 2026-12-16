@@ -33,11 +33,15 @@ DEFAULT_TICK = py_value(TdesSupervisoryControl.DefaultTick)
 
 __all__ = [
     "DEFAULT_TICK",
+    "activities",
     "activity_transition_graph",
     "add_transition",
     "controllability_violations",
+    "events",
+    "initial_activity",
     "is_activity_loop_free",
     "is_controllable",
+    "marked_activities",
     "monolithic_supervisor",
     "set_time_bounds",
     "step_ticks",
@@ -47,6 +51,7 @@ __all__ = [
     "ticks",
     "time_bounds",
     "to_timed_transition_graph",
+    "transitions",
 ]
 
 
@@ -94,6 +99,36 @@ def time_bounds(graph: Any, event: Any) -> Tuple[int, Optional[int]]:
     bounds = unwrap(graph).GetTimeBounds(unwrap(event))
     upper = bounds.Item2
     return int(bounds.Item1), (None if upper is None else int(upper))
+
+
+def activities(graph: Any) -> List[str]:
+    """Activity names of an ``ActivityTransitionGraph`` in declaration order [BW94]."""
+
+    return [str(a) for a in unwrap(graph).Activities]
+
+
+def initial_activity(graph: Any) -> str:
+    """Initial activity name of an ``ActivityTransitionGraph`` [BW94]."""
+
+    return str(unwrap(graph).InitialActivity)
+
+
+def marked_activities(graph: Any) -> List[str]:
+    """Marked activity names of an ``ActivityTransitionGraph`` [BW94]."""
+
+    return [str(a) for a in unwrap(graph).MarkedActivities]
+
+
+def events(graph: Any) -> List[Any]:
+    """Activity events of an ``ActivityTransitionGraph`` in order of first use [BW94]."""
+
+    return to_list(unwrap(graph).Events)
+
+
+def transitions(graph: Any) -> List[Tuple[str, Any, str]]:
+    """Activity transitions ``(source, event, target)`` of an ``ActivityTransitionGraph`` [BW94]."""
+
+    return [(str(t.Item1), py_value(t.Item2), str(t.Item3)) for t in unwrap(graph).Transitions]
 
 
 def to_timed_transition_graph(graph: Any, tick: Any = None, max_states: int = 1_000_000):
