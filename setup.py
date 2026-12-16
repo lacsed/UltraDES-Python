@@ -11,7 +11,7 @@ setuptools.setup(
     version="3.1.0",
     author="LACSED Developers",
     author_email="lacsed.ufmg@gmail.com",
-    description="A library for analysis and control of Discrete Event Systems (Python binding of UltraDES 3.1.0)",
+    description="A library for analysis and control of Discrete Event Systems (Python binding of UltraDES 3.1.1)",
     license="MIT",
     long_description=long_description,
     long_description_content_type="text/markdown",

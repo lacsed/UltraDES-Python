@@ -37,7 +37,7 @@ import zipfile
 _FLAT = "https://api.nuget.org/v3-flatcontainer"
 
 #: UltraDES NuGet version used when ``ULTRADES_NUGET_VERSION`` is not set.
-DEFAULT_ULTRADES_VERSION = "3.1.0"
+DEFAULT_ULTRADES_VERSION = "3.1.1"
 
 #: Managed dependencies of UltraDES 3.x that the .NET runtime may not provide.
 #: Each entry is ``(package id, version, assembly file name, target frameworks

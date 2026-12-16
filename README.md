@@ -15,7 +15,7 @@
 Requirements: 
 - Supported OS: Windows, MAC OS or Linux.
 - A .NET runtime: .NET 8 or later is recommended (CoreCLR); Mono is used as a fallback.
-- Network access on first use: the UltraDES assembly (version 3.1.0 by default, plus UltraDES.MaxPlus when
+- Network access on first use: the UltraDES assembly (version 3.1.1 by default, plus UltraDES.MaxPlus when
   `ultrades.maxplus` is imported) and
   its dependencies are downloaded from nuget.org into a per-user cache.
 
@@ -92,8 +92,8 @@ Gp = parallel_composition(G1, G2);
  
  ## What's new in 3.1.0
 
-UltraDES-Python 3.1.0 follows [UltraDES 3.1.0](https://www.nuget.org/packages/UltraDES/3.1.0) and
-[UltraDES.MaxPlus 3.1.0](https://www.nuget.org/packages/UltraDES.MaxPlus/3.1.0). The changes are additive:
+UltraDES-Python 3.1.0 follows [UltraDES 3.1.1](https://www.nuget.org/packages/UltraDES/3.1.1) and
+[UltraDES.MaxPlus 3.1.1](https://www.nuget.org/packages/UltraDES.MaxPlus/3.1.1). The changes are additive:
 existing functions keep their signatures.
 
 ### Pipes and common interfaces
@@ -206,7 +206,7 @@ bisimulation.is_observationally_equivalent(G1, G2, ["tau"])
 - The opacity checks now use the automaton's initial state as the set of possible
   initial states (before, every state). Pass `initial_states="all"` to the functions in
   `ultrades.opacity` for the old setting.
-- The UltraDES version was pinned to 3.0.0 (3.1.0 since UltraDES-Python 3.1.0). Set `ULTRADES_NUGET_VERSION=latest` (or a
+- The UltraDES version was pinned to 3.0.0 (3.1.1 since UltraDES-Python 3.1.0). Set `ULTRADES_NUGET_VERSION=latest` (or a
   specific version) to override it. `ultrades.runtime_info()` shows what was loaded.
 
  ## More Functions 

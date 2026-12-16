@@ -760,10 +760,13 @@ def read_bin_legacy(path):
 
     Prefer :func:`read_bin`, which detects legacy files automatically through a
     safe reader. This function calls the deprecated
-    ``DeterministicFiniteAutomaton.DeserializeAutomatonLegacy`` method, which
-    uses ``BinaryFormatter`` itself: it is unavailable on .NET 9 or later and,
-    on .NET 8, requires ``allow_unsafe_binary_formatter(True)``. Only use it on
-    trusted files.
+    ``DeterministicFiniteAutomaton.DeserializeAutomatonLegacy`` method. Since
+    UltraDES 3.1.1 it uses ``BinaryFormatter`` only where it is available and a
+    safe ``System.Formats.Nrbf`` reader otherwise, so it also works on .NET 9 or
+    later and on .NET 8 without ``allow_unsafe_binary_formatter(True)``. With
+    UltraDES 3.0.x and 3.1.0 it uses ``BinaryFormatter`` itself: it is
+    unavailable on .NET 9 or later and, on .NET 8, requires
+    ``allow_unsafe_binary_formatter(True)``.
     """
     return DeterministicFiniteAutomaton.DeserializeAutomatonLegacy(os.fspath(path))
 
@@ -772,9 +775,13 @@ def write_bin_legacy(G, path):
     """Write ``G`` in the UltraDES 2.x ``BinaryFormatter`` format.
 
     Intended only for exchanging files with tools still on UltraDES 2.x. It
-    calls the deprecated ``SerializeAutomatonLegacy`` method, which needs
-    ``BinaryFormatter``: it raises on .NET 9 or later and, on .NET 8, requires
-    ``allow_unsafe_binary_formatter(True)`` first.
+    calls the deprecated ``SerializeAutomatonLegacy`` method. Since UltraDES
+    3.1.1 it uses ``BinaryFormatter`` only where it is available and an
+    internal MS-NRBF writer otherwise, so it also works on .NET 9 or later and
+    on .NET 8 without ``allow_unsafe_binary_formatter(True)``, and a legacy file
+    that was loaded can be resaved and read again. With UltraDES 3.0.x and 3.1.0
+    it needs ``BinaryFormatter``: it raises on .NET 9 or later and, on .NET 8,
+    requires ``allow_unsafe_binary_formatter(True)`` first.
     """
     G.SerializeAutomatonLegacy(os.fspath(path))
 
