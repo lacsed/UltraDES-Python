@@ -11,8 +11,10 @@ event conditions and marking conditions, and offers two synthesis routes:
 * explicit flattening into automata followed by the monolithic supervisor of
   Ramadge and Wonham [RW87] (:func:`flatten`, :func:`flattened_supervisor`);
 * symbolic BDD synthesis (:func:`symbolic_supervisor`) on the CIF engine of
-  Thuijsman, Hendriks and Reniers [THR24], with one readable guard per
-  controllable event (:func:`guards`).
+  Thuijsman, Hendriks and Reniers [THR24], implementing the EFA fixpoint of
+  Ouedraogo, Kumar, Malik and Akesson [OKMA11], with one readable guard per
+  controllable event (:func:`guards`, :func:`get_guard`) extracted following
+  Miremadi, Akesson and Lennartson [MAL08].
 
 Expressions are built with Python operators on :class:`Expr` values
 (``count < 2``, ``(x >= 1) & ~busy``, ``x + 1``); use :meth:`Expr.eq` and
@@ -26,6 +28,12 @@ References:
     [SAF07] M. Skoldstam, K. Akesson and M. Fabian, "Modeling of discrete
     event systems using finite automata with variables", CDC 2007.
     doi:10.1109/CDC.2007.4434894
+    [MAL08] S. Miremadi, K. Akesson and B. Lennartson, "Extraction and
+    representation of a supervisor using guards in extended finite automata",
+    WODES 2008, 193-199. doi:10.1109/WODES.2008.4605944
+    [OKMA11] L. Ouedraogo, R. Kumar, R. Malik and K. Akesson, "Nonblocking and
+    safe control of discrete-event systems modeled as extended finite automata",
+    IEEE T-ASE 8(3), 560-569, 2011. doi:10.1109/TASE.2011.2124457
     [RW87] P. J. Ramadge and W. M. Wonham, "Supervisory Control of a Class of
     Discrete Event Processes", SIAM J. Control Optim. 25(1), 1987.
     doi:10.1137/0325013
@@ -38,7 +46,7 @@ References:
 """
 from __future__ import annotations
 
-from typing import Any, Dict, Iterable, List, Optional, Tuple, Union
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple, Union
 
 from ultrades._interop import Int32, net_array, net_dict, net_list, py_value, to_list, unwrap
 from ultrades._common import big_integer
@@ -49,6 +57,8 @@ from UltraDES.Efa import (  # noqa: E402
     DiscreteClock,
     EfaConfiguration,
     EfaExpression,
+    EfaExpressionKind,
+    EfaOperator,
     EfaRole,
     EfaState,
     EfaSystem,
@@ -60,10 +70,15 @@ from UltraDES.Efa import (  # noqa: E402
 
 __all__ = [
     "DEFAULT_TICK",
+    "EfaExpressionKind",
+    "EfaOperator",
+    "EfaRole",
     "Expr",
     "FALSE",
     "TRUE",
+    "Var",
     "add_event_condition",
+    "add_events",
     "add_marking_condition",
     "add_plant",
     "add_specification",
@@ -71,41 +86,84 @@ __all__ = [
     "add_tick_self_loops",
     "add_transition",
     "add_variable",
+    "allowed_state_count",
+    "allowed_states",
     "and_",
     "assign",
     "at",
     "at_any",
     "boolean_variable",
+    "cif_supervisor",
+    "clock_advance",
+    "clock_at_least",
+    "clock_at_most",
+    "clock_reset",
+    "clock_variable",
     "configuration",
+    "configuration_location",
+    "configuration_value",
     "configuration_values",
     "constant",
+    "controllable_events",
+    "deconstruct_transition",
     "decrement",
     "discrete_clock",
+    "div_",
     "efa",
+    "efa_state",
     "efa_system",
+    "equal_to",
     "equivalent",
     "evaluate",
+    "events",
     "flatten",
     "flattened_supervisor",
+    "forbidden_state_count",
+    "forbidden_states",
     "from_automata",
+    "from_automaton",
     "from_cif",
+    "get_guard",
     "guard",
+    "guard_expression",
+    "guard_holds",
+    "guard_is_always_false",
+    "guard_is_always_true",
+    "guard_objects",
     "guards",
     "if_then_else",
     "implies",
     "in_",
     "increment",
+    "index_of_location",
+    "initial_state",
+    "is_allowed",
+    "is_enabled",
+    "is_marked_location",
+    "is_reachable",
+    "location_of",
     "max_",
     "min_",
+    "mod_",
     "not_",
+    "not_equal_to",
     "or_",
+    "referenced_automata",
+    "referenced_variables",
+    "role_of",
     "state_space_size",
+    "state_values",
     "supervisor_statistics",
     "supervisor_to_automaton",
     "symbolic_supervisor",
+    "synthesis_statistics",
+    "system_configuration",
     "to_cif",
+    "to_efa_state",
     "transition_system",
+    "validate",
     "variable",
+    "variables",
 ]
 
 
@@ -148,7 +206,9 @@ class Expr:
     def __mul__(self, other): return self._bin("op_Multiply", other)
     def __rmul__(self, other): return self._bin("op_Multiply", other, True)
     def __floordiv__(self, other): return Expr(EfaExpression.Div(self._expr, _expr(other)))
+    def __rfloordiv__(self, other): return Expr(EfaExpression.Div(_expr(other), self._expr))
     def __mod__(self, other): return Expr(EfaExpression.Mod(self._expr, _expr(other)))
+    def __rmod__(self, other): return Expr(EfaExpression.Mod(_expr(other), self._expr))
     def __neg__(self): return Expr(EfaExpression.op_UnaryNegation(self._expr))
     def __lt__(self, other): return self._bin("op_LessThan", other)
     def __le__(self, other): return self._bin("op_LessThanOrEqual", other)
@@ -177,10 +237,63 @@ class Expr:
 
     @property
     def is_boolean(self) -> bool:
+        """Whether this expression evaluates to a Boolean predicate."""
+
         return bool(self._expr.IsBoolean)
+
+    @property
+    def kind(self) -> str:
+        """AST node kind name (``EfaExpression.Kind``)."""
+
+        return str(self._expr.Kind)
+
+    @property
+    def operator(self) -> Optional[str]:
+        """Operator name for unary and binary nodes (``EfaExpression.Operator``), else ``None``."""
+
+        if self._expr.Kind in (EfaExpressionKind.Unary, EfaExpressionKind.Binary):
+            return str(self._expr.Operator)
+        return None
+
+    @property
+    def value(self) -> int:
+        """Integer value of a constant node (0 or 1 for Booleans)."""
+
+        return int(self._expr.Value)
+
+    @property
+    def automaton(self) -> Any:
+        """Automaton referenced by a location node, or ``None``."""
+
+        return self._expr.Automaton
+
+    @property
+    def operands(self) -> List["Expr"]:
+        """Child expressions of this node (empty for leaves)."""
+
+        return [Expr(op) for op in self._expr.Operands]
+
+    @property
+    def values(self) -> List[int]:
+        """Sorted integer membership set for a ``Membership`` node (empty otherwise)."""
+
+        return [int(v) for v in self._expr.Values]
+
+    def referenced_variables(self) -> List["Var"]:
+        """Variables referenced by this expression, in order of first occurrence."""
+
+        return [Var(v) for v in self._expr.ReferencedVariables()]
+
+    def referenced_automata(self) -> List[Any]:
+        """Automata whose location this expression refers to, in order of first occurrence."""
+
+        return list(self._expr.ReferencedAutomata())
 
     def __bool__(self):
         raise TypeError("an EFA expression has no truth value; use & | ~ instead of and/or/not")
+
+    def __eq__(self, other: Any) -> bool:
+        return bool(self._expr.Equals(unwrap(other)))
 
     def __hash__(self):
         return int(self._expr.GetHashCode())
@@ -216,6 +329,24 @@ class Var(Expr):
     @property
     def initial_value(self) -> int:
         return int(self._expr.InitialValue)
+
+    @property
+    def domain_size(self) -> int:
+        """Number of values in ``[lower, upper]`` (``EfaVariable.DomainSize``)."""
+
+        return int(self._expr.DomainSize)
+
+    @property
+    def marked_values(self) -> Optional[List[int]]:
+        """Sorted marked values, or ``None`` when every value in the domain is marked."""
+
+        raw = self._expr.MarkedValues
+        return None if raw is None else [int(v) for v in raw]
+
+    def is_marked_value(self, value: int) -> bool:
+        """Whether ``value`` is a marked value of this variable (``EfaVariable.IsMarkedValue``)."""
+
+        return bool(self._expr.IsMarkedValue(Int32(int(value))))
 
     def increment(self, amount: int = 1):
         """Update ``var := var + amount`` (saturation is not implied; guards must keep it in range)."""
@@ -324,10 +455,56 @@ def max_(left: Any, right: Any) -> Expr:
     return Expr(EfaExpression.Max(_expr(left), _expr(right)))
 
 
+def div_(left: Any, right: Any) -> Expr:
+    """Truncating integer division ``left div right`` (toward zero, as in CIF)."""
+
+    return Expr(EfaExpression.Div(_expr(left), _expr(right)))
+
+
+def mod_(left: Any, right: Any) -> Expr:
+    """Integer remainder ``left mod right``."""
+
+    return Expr(EfaExpression.Mod(_expr(left), _expr(right)))
+
+
+def equal_to(left: Any, right: Any) -> Expr:
+    """Equality predicate ``left = right`` (``EfaExpression.EqualTo``)."""
+
+    return Expr(_expr(left).EqualTo(_expr(right)))
+
+
+def not_equal_to(left: Any, right: Any) -> Expr:
+    """Inequality predicate ``left != right`` (``EfaExpression.NotEqualTo``)."""
+
+    return Expr(_expr(left).NotEqualTo(_expr(right)))
+
+
 def in_(expression: Any, values: Iterable[int]) -> Expr:
     """Membership predicate ``expression in {values}``."""
 
     return Expr(expression).isin(values)
+
+
+def location_of(automaton: Any) -> Expr:
+    """Integer expression for the current location index of ``automaton`` [SAF07].
+
+    Wraps ``EfaExpression.LocationOf``; indices match declaration order in
+    ``automaton.Locations``.
+    """
+
+    return Expr(EfaExpression.LocationOf(unwrap(automaton)))
+
+
+def referenced_variables(expression: Any) -> List[Var]:
+    """Variables referenced by ``expression``, in order of first occurrence."""
+
+    return [Var(v) for v in _expr(expression).ReferencedVariables()]
+
+
+def referenced_automata(expression: Any) -> List[Any]:
+    """Automata whose location ``expression`` refers to, in order of first occurrence."""
+
+    return list(_expr(expression).ReferencedAutomata())
 
 
 def increment(var: Any, amount: int = 1):
@@ -367,6 +544,64 @@ def add_transition(automaton: Any, source: str, event: Any, target: str, guard: 
     return automaton.AddTransition(str(source), unwrap(event), str(target),
                                    None if guard is None else _expr(guard),
                                    net_array(EfaUpdate, updates, unwrap))
+
+
+def add_events(automaton: Any, *events: Any) -> Any:
+    """Add ``events`` to the alphabet of ``automaton`` without transitions [SAF07].
+
+    Wraps ``ExtendedFiniteAutomaton.AddEvents`` so the automaton blocks those
+    events in synchronous composition. Accepts ``add_events(m, e1, e2)`` or
+    ``add_events(m, [e1, e2])``. Returns the automaton.
+    """
+
+    if (
+        len(events) == 1
+        and not isinstance(events[0], (AbstractEvent, str, bytes))
+        and not hasattr(events[0], "_to_csharp")
+        and hasattr(events[0], "__iter__")
+    ):
+        items = events[0]
+    else:
+        items = events
+    return unwrap(automaton).AddEvents(net_array(AbstractEvent, items, unwrap))
+
+
+def is_marked_location(automaton: Any, location: str) -> bool:
+    """Whether ``location`` is a marked location of ``automaton``."""
+
+    return bool(unwrap(automaton).IsMarked(str(location)))
+
+
+def index_of_location(automaton: Any, location: str) -> int:
+    """Index of ``location`` in ``automaton.Locations``, or ``-1`` if absent."""
+
+    return int(unwrap(automaton).IndexOfLocation(str(location)))
+
+
+def deconstruct_transition(transition: Any, full: bool = False) -> Tuple[Any, ...]:
+    """Deconstruct an ``EfaTransition`` (3.1.0 ``EfaTransition.Deconstruct``).
+
+    Returns ``(source, event, target)`` by default, or
+    ``(source, event, target, guard, updates)`` when ``full=True`` (with
+    ``event`` wrapped via :func:`ultrades._interop.py_value` and ``guard`` as
+    an :class:`Expr`).
+    """
+
+    transition = unwrap(transition)
+    if full:
+        src, trig, dst, grd, upds = transition.Deconstruct(None, None, None, None, None)
+        return str(src), py_value(trig), str(dst), Expr(grd), list(upds)
+    src, trig, dst = transition.Deconstruct(None, None, None)
+    return str(src), py_value(trig), str(dst)
+
+
+def from_automaton(automaton: Any, name: Optional[str] = None) -> Any:
+    """Convert a ``DeterministicFiniteAutomaton`` into a variable-free EFA [SAF07].
+
+    Wraps ``DeterministicFiniteAutomaton.ToExtendedFiniteAutomaton`` (3.1.0).
+    """
+
+    return unwrap(automaton).ToExtendedFiniteAutomaton(name)
 
 
 def at(automaton: Any, location: str) -> Expr:
@@ -445,6 +680,41 @@ def state_space_size(system: Any) -> int:
     return big_integer(unwrap(system).StateSpaceSize)
 
 
+def role_of(system: Any, var: Any) -> str:
+    """Supervisory role of ``var`` in ``system`` (``"Plant"`` or ``"Specification"``) [OKMA11].
+
+    A variable is a plant variable when a plant assigns it (or nobody assigns it
+    and a plant reads it); otherwise it is a specification variable.
+    """
+
+    return str(unwrap(system).RoleOf(unwrap(var)))
+
+
+def validate(system: Any) -> None:
+    """Validate an ``EfaSystem`` (unique names, locations, roles, shared updates) [SAF07].
+
+    Raises a .NET ``ArgumentException`` if the system is malformed, or
+    ``NotSupportedException`` on unsupported partial shared-variable updates.
+    """
+
+    unwrap(system).Validate()
+
+
+def variables(system: Any) -> List[Var]:
+    """Variables of an ``EfaSystem`` or ``EfaTransitionSystem``, as :class:`Var` values."""
+
+    return [Var(v) for v in unwrap(system).Variables]
+
+
+def events(model: Any) -> List[Any]:
+    """Events of an ``EfaSystem``, ``ExtendedFiniteAutomaton`` or ``EfaTransitionSystem``."""
+
+    model = unwrap(model)
+    if isinstance(model, EfaSystem):
+        return to_list(model.Events)
+    return to_list(model.Alphabet)
+
+
 def flatten(model: Any, max_states: int = 1_000_000):
     """Flatten an EFA into a DFA, or an ``EfaSystem`` into ``(plant, specification)`` DFAs [SAF07]."""
 
@@ -471,10 +741,50 @@ def symbolic_supervisor(system: Any, options: Any = None):
     return unwrap(system).SymbolicSupervisor(options)
 
 
+def _to_efa_state(state: Any) -> Any:
+    state = unwrap(state)
+    if isinstance(state, EfaConfiguration):
+        return state.ToEfaState()
+    return state
+
+
+def _supervisor_event(supervisor: Any, event: Any, controllable_only: bool = False) -> Any:
+    raw = unwrap(event)
+    if isinstance(raw, str):
+        pool = supervisor.ControllableEvents if controllable_only else supervisor.System.Events
+        for candidate in pool:
+            if str(candidate) == raw:
+                return candidate
+        raise ValueError(f"Unknown event '{raw}'")
+    return raw
+
+
+def get_guard(supervisor: Any, event: Any) -> Any:
+    """Supervisor ``EfaGuard`` object for a controllable ``event`` [MAL08].
+
+    Wraps ``EfaSymbolicSupervisor.GetGuard``. Inspect it with
+    :func:`guard_expression`, :func:`guard_holds`, :func:`allowed_states`,
+    :func:`forbidden_states`, :func:`allowed_state_count`, and
+    :func:`forbidden_state_count`.
+    """
+
+    supervisor = unwrap(supervisor)
+    return supervisor.GetGuard(_supervisor_event(supervisor, event, controllable_only=True))
+
+
 def guard(supervisor: Any, event: Any) -> str:
     """Readable supervisor guard of a controllable ``event`` (e.g. ``"count <= 1"``)."""
 
-    return str(unwrap(supervisor).GetGuard(unwrap(event)).Expression)
+    return str(get_guard(supervisor, event).Expression)
+
+
+def guard_objects(supervisor: Any) -> Dict[str, Any]:
+    """``{event name: EfaGuard}`` for every controllable event of a symbolic supervisor [MAL08]."""
+
+    result: Dict[str, Any] = {}
+    for pair in unwrap(supervisor).Guards():
+        result[str(pair.Key)] = pair.Value
+    return result
 
 
 def guards(supervisor: Any) -> Dict[str, str]:
@@ -484,6 +794,112 @@ def guards(supervisor: Any) -> Dict[str, str]:
     for pair in unwrap(supervisor).Guards():
         result[str(pair.Key)] = str(pair.Value.Expression)
     return result
+
+
+def guard_expression(efa_guard: Any) -> Expr:
+    """Readable guard expression of an ``EfaGuard`` as an :class:`Expr` [MAL08]."""
+
+    return Expr(unwrap(efa_guard).Expression)
+
+
+def guard_holds(efa_guard: Any, state: Any) -> bool:
+    """Whether the exact BDD guard ``G_e = N and pre_e(N)`` holds in ``state`` [MAL08].
+
+    Accepts an ``EfaState`` or an ``EfaConfiguration``.
+    """
+
+    return bool(unwrap(efa_guard).Holds(_to_efa_state(state)))
+
+
+def allowed_states(efa_guard: Any, max_count: int = 10_000) -> List[Any]:
+    """Reachable controlled ``EfaState`` values where the plant enables the event and the guard allows it [MAL08]."""
+
+    return list(unwrap(efa_guard).AllowedStates(Int32(max_count)))
+
+
+def forbidden_states(efa_guard: Any, max_count: int = 10_000) -> List[Any]:
+    """Reachable controlled ``EfaState`` values where the plant enables the event but the guard disables it [MAL08]."""
+
+    return list(unwrap(efa_guard).ForbiddenStates(Int32(max_count)))
+
+
+def allowed_state_count(efa_guard: Any) -> int:
+    """Number of reachable controlled care-set states allowed by ``efa_guard``."""
+
+    return big_integer(unwrap(efa_guard).AllowedStateCount)
+
+
+def forbidden_state_count(efa_guard: Any) -> int:
+    """Number of reachable controlled care-set states disabled by ``efa_guard``."""
+
+    return big_integer(unwrap(efa_guard).ForbiddenStateCount)
+
+
+def guard_is_always_true(efa_guard: Any) -> bool:
+    """Whether ``efa_guard`` never disables its event in the controlled system."""
+
+    return bool(unwrap(efa_guard).IsAlwaysTrue)
+
+
+def guard_is_always_false(efa_guard: Any) -> bool:
+    """Whether ``efa_guard`` always disables its event in the controlled system."""
+
+    return bool(unwrap(efa_guard).IsAlwaysFalse)
+
+
+def controllable_events(supervisor: Any) -> List[Any]:
+    """Controllable events carrying supervisor guards (``EfaSymbolicSupervisor.ControllableEvents``)."""
+
+    return to_list(unwrap(supervisor).ControllableEvents)
+
+
+def initial_state(supervisor: Any) -> Any:
+    """Initial global ``EfaState`` of a symbolic EFA supervisor."""
+
+    return unwrap(supervisor).InitialState
+
+
+def is_allowed(supervisor: Any, state: Any) -> bool:
+    """Whether ``state`` satisfies the controlled-behaviour predicate ``N`` [OKMA11].
+
+    Accepts an ``EfaState`` or an ``EfaConfiguration``.
+    """
+
+    return bool(unwrap(supervisor).IsAllowed(_to_efa_state(state)))
+
+
+def is_reachable(supervisor: Any, state: Any) -> bool:
+    """Whether ``state`` is reachable in the controlled system [OKMA11].
+
+    Accepts an ``EfaState`` or an ``EfaConfiguration``.
+    """
+
+    return bool(unwrap(supervisor).IsReachable(_to_efa_state(state)))
+
+
+def is_enabled(supervisor: Any, state: Any, event: Any) -> bool:
+    """Whether ``event`` is enabled at ``state`` in the controlled system [OKMA11].
+
+    Accepts an ``EfaState`` or an ``EfaConfiguration`` and an event object,
+    facade or name.
+    """
+
+    supervisor = unwrap(supervisor)
+    return bool(supervisor.IsEnabled(_to_efa_state(state), _supervisor_event(supervisor, event)))
+
+
+def synthesis_statistics(supervisor: Any) -> Dict[str, Any]:
+    """Detailed symbolic BDD synthesis statistics (``EfaSymbolicSupervisor.Statistics``) [THR24]."""
+
+    from ultrades.symbolic import statistics as _sym_statistics
+
+    return _sym_statistics(unwrap(supervisor))
+
+
+def cif_supervisor(supervisor: Any) -> Any:
+    """Underlying ``CifSymbolicSupervisor`` of an ``EfaSymbolicSupervisor`` (see :mod:`ultrades.cif`)."""
+
+    return unwrap(supervisor).CifSupervisor
 
 
 def supervisor_statistics(supervisor: Any) -> Dict[str, Any]:
@@ -540,6 +956,61 @@ def configuration(automaton: Any, location: str, values: Optional[Dict[Any, int]
     return EfaConfiguration(unwrap(automaton), str(location), vals)
 
 
+def system_configuration(locations: Mapping[Any, str], values: Optional[Mapping[Any, int]] = None) -> Any:
+    """``EfaConfiguration`` of one or more EFAs (3.1.0 multi-automaton constructor) [SAF07].
+
+    ``locations`` maps each ``ExtendedFiniteAutomaton`` to its current location
+    name; ``values`` optionally maps variables (:class:`Var` or ``EfaVariable``)
+    to integer (or Boolean) values.
+    """
+
+    locs = net_dict(ExtendedFiniteAutomaton, String, locations, key=unwrap, value=str)
+    vals = net_dict(EfaVariable, Int32, values, key=unwrap, value=lambda v: Int32(int(v)))
+    return EfaConfiguration(locs, vals)
+
+
+def efa_state(locations: Mapping[Any, str], values: Optional[Mapping[Any, int]] = None) -> Any:
+    """Create a global ``EfaState`` covering automata locations and variable values [SAF07].
+
+    Suitable for :func:`evaluate`, :func:`guard_holds`, :func:`is_allowed`,
+    :func:`is_reachable` and :func:`is_enabled`.
+    """
+
+    locs = net_dict(ExtendedFiniteAutomaton, String, locations, key=unwrap, value=str)
+    vals = net_dict(EfaVariable, Int32, {} if values is None else values, key=unwrap, value=lambda v: Int32(int(v)))
+    return EfaState(locs, vals)
+
+
+def to_efa_state(config: Any) -> Any:
+    """Convert an ``EfaConfiguration`` into an ``EfaState`` (``EfaConfiguration.ToEfaState``, 3.1.0)."""
+
+    return unwrap(config).ToEfaState()
+
+
+def configuration_location(config: Any, automaton: Any = None) -> str:
+    """Location name of a configuration (or of ``automaton`` in an ``EfaConfiguration`` / ``EfaState``)."""
+
+    config = unwrap(config)
+    if automaton is None:
+        return str(config.Location)
+    if isinstance(config, EfaState):
+        return str(config.Location(unwrap(automaton)))
+    return str(config.LocationOf(unwrap(automaton)))
+
+
+def configuration_value(config: Any, var: Union[str, Any]) -> int:
+    """Integer value of ``var`` (variable or name) in an ``EfaConfiguration`` or ``EfaState``."""
+
+    config = unwrap(config)
+    key = unwrap(var)
+    if isinstance(config, EfaState) and isinstance(key, str):
+        for candidate in config.Variables:
+            if str(candidate.Name) == key:
+                return int(config[candidate])
+        raise KeyError(f"Unknown variable '{key}'")
+    return int(config[key])
+
+
 def configuration_values(config: Any) -> Dict[str, Any]:
     """``{"locations": {automaton: location}, "values": {variable: value}}`` of a configuration."""
 
@@ -550,11 +1021,23 @@ def configuration_values(config: Any) -> Dict[str, Any]:
     }
 
 
+def state_values(state: Any) -> Dict[str, Any]:
+    """``{"locations": {automaton: location}, "values": {variable: value}}`` of an ``EfaState`` or ``EfaConfiguration``."""
+
+    state = unwrap(state)
+    if isinstance(state, EfaConfiguration):
+        return configuration_values(state)
+    return {
+        "locations": {str(a.Name): str(state.Location(a)) for a in state.Automata},
+        "values": {str(v.Name): int(state[v]) for v in state.Variables},
+    }
+
+
 def evaluate(expression: Any, state: Any) -> Union[int, bool]:
-    """Evaluate an expression in an ``EfaState`` (for example from a guard's forbidden states)."""
+    """Evaluate an expression in an ``EfaState`` or ``EfaConfiguration`` (for example from a guard's forbidden states)."""
 
     expression = _expr(expression)
-    state = unwrap(state)
+    state = _to_efa_state(state)
     if expression.IsBoolean:
         return bool(expression.EvaluateBoolean(state))
     return int(expression.Evaluate(state))
@@ -563,12 +1046,49 @@ def evaluate(expression: Any, state: Any) -> Union[int, bool]:
 def discrete_clock(name: str, maximum: int):
     """``DiscreteClock``: a tick counter variable saturating at ``maximum`` [BW94].
 
-    Use ``clock.Reset()`` / ``clock.Advance()`` as updates and
-    ``Expr(clock.AtLeast(n))`` / ``Expr(clock.AtMost(n))`` as guards, and
-    :func:`add_tick_self_loops` to let time pass in some locations.
+    Use :func:`clock_reset` / :func:`clock_advance` (or ``clock.Reset()`` /
+    ``clock.Advance()``) as updates, :func:`clock_at_least` /
+    :func:`clock_at_most` as guards, and :func:`add_tick_self_loops` to let
+    time pass in selected locations.
     """
 
     return DiscreteClock(str(name), Int32(maximum))
+
+
+def clock_variable(clock: Any) -> Var:
+    """Underlying bounded integer variable of a ``DiscreteClock``, as a :class:`Var` [BW94]."""
+
+    return Var(unwrap(clock).Variable)
+
+
+def clock_reset(clock: Any) -> Any:
+    """Update ``c := 0`` that resets a ``DiscreteClock`` (``DiscreteClock.Reset``) [BW94]."""
+
+    return unwrap(clock).Reset()
+
+
+def clock_advance(clock: Any, saturating: bool = False) -> Any:
+    """Update advancing a ``DiscreteClock`` by one tick [BW94].
+
+    Returns ``c := c + 1`` (``DiscreteClock.Advance``) by default, or
+    ``c := min(c + 1, Max)`` (``DiscreteClock.AdvanceSaturating``) when
+    ``saturating=True``.
+    """
+
+    clock = unwrap(clock)
+    return clock.AdvanceSaturating() if saturating else clock.Advance()
+
+
+def clock_at_least(clock: Any, ticks: int) -> Expr:
+    """Predicate ``c >= ticks`` for a ``DiscreteClock`` (``DiscreteClock.AtLeast``) [BW94]."""
+
+    return Expr(unwrap(clock).AtLeast(Int32(ticks)))
+
+
+def clock_at_most(clock: Any, ticks: int) -> Expr:
+    """Predicate ``c <= ticks`` for a ``DiscreteClock`` (``DiscreteClock.AtMost``) [BW94]."""
+
+    return Expr(unwrap(clock).AtMost(Int32(ticks)))
 
 
 def add_tick_self_loops(clock: Any, automaton: Any, locations: Iterable[str], tick: Any = None,
