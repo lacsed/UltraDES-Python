@@ -215,10 +215,11 @@ bisimulation.is_observationally_equivalent(G1, G2, ["tau"])
  
  ## Try UltraDES-Python
  
-<a href="https://colab.research.google.com/github/lacsed/UltraDES-Python/blob/master/examples/UltraDES_Python_3_0_0_Examples.ipynb"><img src="https://img.shields.io/static/v1?label=Go%20to&message=Examples%203.0.0&color=blue&style=for-the-badge"></a>
+<a href="https://colab.research.google.com/github/lacsed/UltraDES-Python/blob/master/examples/UltraDES_Python_3_1_0_Examples.ipynb"><img src="https://img.shields.io/static/v1?label=Go%20to&message=Examples%203.1.0&color=blue&style=for-the-badge"></a>
 
-The notebook covers the classic functions and the new 3.0.0 features (compositional and symbolic synthesis, CIF, opacity, detectability, bisimulation, ULDS). The older notebooks were written for UltraDES-Python 0.0.7 and are kept for reference:
+The notebook covers the classic functions, the 3.0.0 features (compositional and symbolic synthesis, CIF, opacity, detectability, bisimulation, ULDS) and the new 3.1.0 features (pipe operators, common transition-system interfaces, Petri net analysis, supervision, diagnosis, GSPNs and TEGs, model conversions, EFAs, Brandin–Wonham timed DES and max-plus algebra). Earlier notebooks for UltraDES-Python 3.0.0 and 0.0.7 are kept for reference:
 
+<a href="https://colab.research.google.com/github/lacsed/UltraDES-Python/blob/master/examples/UltraDES_Python_3_0_0_Examples.ipynb"><img src="https://img.shields.io/static/v1?label=Legacy&message=Examples%203.0.0&color=informational&style=for-the-badge"></a>
 <a href="https://colab.research.google.com/drive/1g4vS4Yppzk8nzfzyO8Kna93LkOqxXYNc?usp=sharing"><img src="https://img.shields.io/static/v1?label=Legacy&message=Colab%20NB&color=purple&style=for-the-badge"></a>
 <a href="https://colab.research.google.com/drive/1W3pWzNkyg1MMmAing3wZjBERyUJLpXN1?usp=sharing"><img src="https://img.shields.io/static/v1?label=Legacy&message=Examples&color=pink&style=for-the-badge"></a>
 
