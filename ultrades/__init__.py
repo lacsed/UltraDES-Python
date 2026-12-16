@@ -2,14 +2,13 @@
 from __future__ import annotations
 
 import os
-import os
 from pathlib import Path
 import sys
 from typing import Optional
 import warnings
 from ultrades._assembly import ensure_assembly
 
-__version__ = "3.0.0"
+__version__ = "3.1.0"
 
 _RUNTIME_ENV_VAR = "ULTRADES_RUNTIME"
 _PACKAGE_DIR = Path(__file__).resolve().parent
@@ -20,13 +19,29 @@ _DEPENDENCY_CONTEXT = None
 _DEPENDENCY_HANDLERS: list = []
 _DEPENDENCY_CACHE: dict = {}
 _DEPENDENCY_ERROR: Optional[Exception] = None
+_ASSEMBLY_TFM: Optional[str] = None
+_MAXPLUS_DLL: Optional[Path] = None
 
 
 def _ensure_ultrades_dll() -> None:
-    global _ULTRADES_DLL
+    """Locate ``UltraDES.dll``: a copy in the package folder wins, else NuGet.
+
+    The NuGet build is chosen for the running runtime (``net8.0`` on .NET 8+,
+    ``netstandard2.1`` on Mono and older runtimes), see
+    :func:`ultrades._assembly.assembly_tfm`.
+    """
+
+    global _ULTRADES_DLL, _ASSEMBLY_TFM
     if _ULTRADES_DLL.exists():
         return
-    _ULTRADES_DLL = ensure_assembly()
+    from ultrades._assembly import assembly_tfm
+
+    try:
+        kind, major = _runtime_kind_and_major()
+        _ASSEMBLY_TFM = assembly_tfm(kind, major)
+    except Exception:  # pragma: no cover - runtime not loaded yet
+        _ASSEMBLY_TFM = None
+    _ULTRADES_DLL = ensure_assembly(_ASSEMBLY_TFM)
 
 
 def _add_package_dir_to_loader_path() -> None:
@@ -115,6 +130,30 @@ def add_ultrades_reference() -> None:
     _install_dependency_resolver()
 
 
+def add_maxplus_reference() -> Path:
+    """Load the ``UltraDES.MaxPlus`` assembly (new in UltraDES 3.1.0) and return its path.
+
+    The assembly is downloaded from NuGet into the folder of ``UltraDES.dll``
+    on first use (a copy placed in the package folder wins).
+    :mod:`ultrades.maxplus` calls this on import.
+    """
+
+    global _MAXPLUS_DLL
+    add_ultrades_reference()
+    import clr  # type: ignore
+
+    if _MAXPLUS_DLL is None:
+        bundled = _PACKAGE_DIR / "UltraDES.MaxPlus.dll"
+        if bundled.exists():
+            _MAXPLUS_DLL = bundled
+        else:
+            from ultrades._assembly import ensure_maxplus_assembly
+
+            _MAXPLUS_DLL = ensure_maxplus_assembly(_ULTRADES_DLL, _ASSEMBLY_TFM)
+    clr.AddReference(str(_MAXPLUS_DLL))
+    return Path(_MAXPLUS_DLL)
+
+
 def _runtime_kind_and_major():
     import System  # type: ignore
     from pythonnet import get_runtime_info  # type: ignore
@@ -125,9 +164,9 @@ def _runtime_kind_and_major():
 
 
 def _install_dependency_resolver() -> None:
-    """Make the UltraDES 3.0.0 dependency assemblies resolvable.
+    """Make the UltraDES 3.x dependency assemblies resolvable.
 
-    UltraDES 3.0.0 references ``System.Formats.Nrbf`` 10.0 (legacy binary
+    UltraDES 3.x references ``System.Formats.Nrbf`` 10.0 (legacy binary
     reader), ``System.Reflection.Metadata``/``System.Collections.Immutable``
     10.0 and ``Newtonsoft.Json``. .NET 8 and 9 already load older versions of
     some of them into the default load context, so the 10.0 builds cannot be
@@ -225,6 +264,8 @@ def runtime_info() -> dict:
         "ultrades_python": __version__,
         "ultrades_assembly": str(assembly.Location) if assembly is not None else str(_ULTRADES_DLL),
         "ultrades_version": str(assembly.GetName().Version) if assembly is not None else None,
+        "ultrades_framework": _ASSEMBLY_TFM,
+        "maxplus_assembly": str(_MAXPLUS_DLL) if _MAXPLUS_DLL else None,
         "runtime": str(RuntimeInformation.FrameworkDescription),
         "dependencies_dir": str(_DEPENDENCY_DIR) if _DEPENDENCY_DIR else None,
         "dependency_error": repr(_DEPENDENCY_ERROR) if _DEPENDENCY_ERROR else None,
@@ -234,13 +275,20 @@ def runtime_info() -> dict:
 _load_pythonnet_runtime()
 
 __all__ = [
+    "add_maxplus_reference",
     "add_ultrades_reference",
     "automata",
     "bisimulation",
     "cif",
+    "conversions",
     "detectability",
+    "efa",
+    "maxplus",
     "opacity",
     "petrinets",
+    "pipes",
     "runtime_info",
     "symbolic",
+    "systems",
+    "timed",
 ]
