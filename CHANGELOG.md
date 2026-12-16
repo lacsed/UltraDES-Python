@@ -27,7 +27,11 @@ The Python binding now tracks UltraDES 3.1.0 and UltraDES.MaxPlus 3.1.0.
   of pieces, min-plus duality).
 - `ultrades.automata`: event parsing/formatting, deconstruction helpers, `enabled_events`,
   `step`, `execute`, `try_execute` and conversions to NFA, Petri net and EFA.
+- More EFA helpers: configuration and state accessors, guard inspection (`guard_holds`, `guard_is_always_true`, ...), allowed/forbidden states of symbolic supervisors, clock helpers, expression AST properties on `Expr`; activity-graph accessors in `ultrades.timed`; max-plus parsing (`try_parse_*`), predicates (`is_epsilon`, `is_finite`, ...), rows/columns, `dot`, `scale`, min-plus constants and semiring helpers.
 - `add_maxplus_reference()`; `runtime_info()` reports `ultrades_framework` and `maxplus_assembly`.
+
+### Fixed
+- `ultrades.systems` and `ultrades.pipes` reach explicitly implemented `UltraDES.Systems` interface members (alphabet, enabled events, successors, initial states, edges) through the interface, so they work on DFAs, NFAs and Petri nets.
 
 ### Changed
 - Default UltraDES version 3.1.0. The assembly is taken from `lib/net8.0` on .NET 8 or later
