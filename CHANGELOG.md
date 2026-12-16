@@ -4,7 +4,7 @@ All notable changes to UltraDES-Python are documented in this file.
 
 ## [3.1.0] - unreleased
 
-The Python binding now tracks UltraDES 3.1.0 and UltraDES.MaxPlus 3.1.0.
+The Python binding now tracks UltraDES 3.1.1 and UltraDES.MaxPlus 3.1.1.
 
 ### Added
 - `ultrades.pipes`: `Run`/`SetRun` wrappers for the UltraDES pipe operators (`|` lenient,
@@ -30,8 +30,18 @@ The Python binding now tracks UltraDES 3.1.0 and UltraDES.MaxPlus 3.1.0.
 - More EFA helpers: configuration and state accessors, guard inspection (`guard_holds`, `guard_is_always_true`, ...), allowed/forbidden states of symbolic supervisors, clock helpers, expression AST properties on `Expr`; activity-graph accessors in `ultrades.timed`; max-plus parsing (`try_parse_*`), predicates (`is_epsilon`, `is_finite`, ...), rows/columns, `dot`, `scale`, min-plus constants and semiring helpers.
 - `add_maxplus_reference()`; `runtime_info()` reports `ultrades_framework` and `maxplus_assembly`.
 
+### Fixed (through UltraDES 3.1.1)
+- EFA systems with variables now round-trip through CIF: `from_cif(to_cif(system))`
+  keeps the variables, their initial values and `MarkedValues`, and imports unowned
+  variables (UltraDES 3.1.0 raised `NotSupportedException` on the additional initial
+  predicates it emitted).
+- `read_bin_legacy` and `write_bin_legacy` work on .NET 9 or later, and on .NET 8
+  without `allow_unsafe_binary_formatter(True)`, through the safe NRBF fallback of
+  UltraDES 3.1.1. A legacy file loaded with the safe reader can be resaved with
+  `write_bin_legacy` and read again.
+
 ### Changed
-- Default UltraDES version 3.1.0. The assembly is taken from `lib/net8.0` on .NET 8 or later
+- Default UltraDES version 3.1.1 (UltraDES 3.1.0 during development). The assembly is taken from `lib/net8.0` on .NET 8 or later
   and from `lib/netstandard2.1` elsewhere, and cached per framework.
 - `Microsoft.Bcl.AsyncInterfaces` 8.0.0 joins the downloaded dependencies.
 

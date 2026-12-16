@@ -37,17 +37,10 @@ def test_legacy_file_converts_to_ulds(tmp_path):
 
 
 def test_legacy_binary_formatter_api_is_exposed(tmp_path):
-    import System
-
-    if System.Environment.Version.Major >= 9:
-        with pytest.raises(Exception):
-            ua.write_bin_legacy(_automaton(), tmp_path / "x.bin")
-        return
-    ua.allow_unsafe_binary_formatter(True)
-    try:
-        ua.write_bin_legacy(_automaton(), tmp_path / "x.bin")
-        assert len(ua.states(ua.read_bin_legacy(tmp_path / "x.bin"))) == 2
-        # The safe reader understands files from the legacy writer too.
-        assert len(ua.states(ua.read_bin(tmp_path / "x.bin"))) == 2
-    finally:
-        ua.allow_unsafe_binary_formatter(False)
+    # Since UltraDES 3.1.1 the legacy writer and reader fall back to a safe MS-NRBF
+    # implementation, so they work on .NET 9 or later and on .NET 8 without
+    # allow_unsafe_binary_formatter(True). See test_regressions_311.py.
+    ua.write_bin_legacy(_automaton(), tmp_path / "x.bin")
+    assert len(ua.states(ua.read_bin_legacy(tmp_path / "x.bin"))) == 2
+    # The safe reader understands files from the legacy writer too.
+    assert len(ua.states(ua.read_bin(tmp_path / "x.bin"))) == 2
