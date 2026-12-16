@@ -1,14 +1,14 @@
-"""UltraDES 3.1.1 pin, framework selection and dependency assembly resolution."""
+"""UltraDES 3.1.2 pin, framework selection and dependency assembly resolution."""
 from pathlib import Path
 
 import ultrades
 from ultrades import _assembly
 
 
-def test_default_version_is_pinned_to_3_1_1(monkeypatch):
+def test_default_version_is_pinned_to_3_1_2(monkeypatch):
     monkeypatch.delenv("ULTRADES_NUGET_VERSION", raising=False)
-    assert _assembly.DEFAULT_ULTRADES_VERSION == "3.1.1"
-    assert _assembly.requested_version() == "3.1.1"
+    assert _assembly.DEFAULT_ULTRADES_VERSION == "3.1.2"
+    assert _assembly.requested_version() == "3.1.2"
     monkeypatch.setenv("ULTRADES_NUGET_VERSION", "latest")
     assert _assembly.requested_version() is None
     monkeypatch.setenv("ULTRADES_NUGET_VERSION", "2.2.5.3")
@@ -30,10 +30,10 @@ def test_runtime_tfm_mapping():
     assert _assembly.runtime_tfm("Mono", 4) == "netstandard2.0"
 
 
-def test_runtime_info_reports_3_1_1_and_dependencies():
+def test_runtime_info_reports_3_1_2_and_dependencies():
     info = ultrades.runtime_info()
-    assert info["ultrades_python"] == ultrades.__version__ == "3.1.0"
-    assert info["ultrades_version"].startswith("3.1.1")
+    assert info["ultrades_python"] == ultrades.__version__ == "3.1.1"
+    assert info["ultrades_version"].startswith("3.1.2")
     assert info["ultrades_framework"] in ("net8.0", "netstandard2.1")
     assert info["dependency_error"] is None
     folder = Path(info["dependencies_dir"])

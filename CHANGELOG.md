@@ -2,6 +2,16 @@
 
 All notable changes to UltraDES-Python are documented in this file.
 
+## [3.1.1] - 2026-12-16
+
+### Changed
+- Default UltraDES and UltraDES.MaxPlus version 3.1.2. UltraDES 3.1.2 fixes reading and
+  resaving legacy `BinaryFormatter` files whose automata store transitions in `BitArray`
+  instances (adjacency matrices with more than 64 events, as in the `ev70` fixtures) on
+  .NET 10, which failed with `ArgumentException` ("Object of type `System.Int32[]` cannot
+  be converted to type `System.Byte[]`"). The regression tests cover `ev70` on every
+  runtime, .NET 10 included.
+
 ## [3.1.0] - unreleased
 
 The Python binding now tracks UltraDES 3.1.1 and UltraDES.MaxPlus 3.1.1.

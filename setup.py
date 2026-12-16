@@ -8,10 +8,10 @@ with open("README.md", "r", encoding="utf-8") as fh:
 
 setuptools.setup(
     name="ultrades-python",
-    version="3.1.0",
+    version="3.1.1",
     author="LACSED Developers",
     author_email="lacsed.ufmg@gmail.com",
-    description="A library for analysis and control of Discrete Event Systems (Python binding of UltraDES 3.1.1)",
+    description="A library for analysis and control of Discrete Event Systems (Python binding of UltraDES 3.1.2)",
     license="MIT",
     long_description=long_description,
     long_description_content_type="text/markdown",

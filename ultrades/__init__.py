@@ -8,7 +8,7 @@ from typing import Optional
 import warnings
 from ultrades._assembly import ensure_assembly
 
-__version__ = "3.1.0"
+__version__ = "3.1.1"
 
 _RUNTIME_ENV_VAR = "ULTRADES_RUNTIME"
 _PACKAGE_DIR = Path(__file__).resolve().parent
