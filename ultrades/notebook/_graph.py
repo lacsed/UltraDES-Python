@@ -33,9 +33,9 @@ References
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
-__all__ = ["Node", "Edge", "Graph", "graph_of", "kind_of", "size_of"]
+__all__ = ["Node", "Edge", "Graph", "graph_of", "kind_of", "size_of", "disabled_events"]
 
 
 @dataclass
@@ -306,3 +306,77 @@ def graph_of(obj: Any, marking: Any = None) -> Graph:
     if kind == "efa":
         return _efa_graph(obj)
     raise TypeError(f"Cannot draw objects of type {type(obj).__name__}")
+
+
+# ---------------------------------------------------------------------------
+# Disablement stubs
+# ---------------------------------------------------------------------------
+
+def _dfa_tables(G: Any):
+    """`(states, delta, alphabet)` of a DFA: names, `delta[q][e] = q'`, alphabet names."""
+
+    states = [str(s) for s in G.States]
+    delta: Dict[str, Dict[str, str]] = {q: {} for q in states}
+    for t in G.Transitions:
+        delta.setdefault(str(t.Origin), {})[str(t.Trigger)] = str(t.Destination)
+    return states, delta, [str(e) for e in G.Events]
+
+
+def _plant_enabled_by_state(S: Any, G: Any) -> Dict[str, Set[str]]:
+    """Events enabled in the plant for each supervisor state, from the closed loop `G || S`.
+
+    The pairs `(q, x)` reachable in `G || S` are explored from the initial
+    states; for a supervisor state `x` the result is the union, over the plant
+    states `q` paired with `x`, of the events enabled in `q`.
+    """
+
+    from collections import deque
+
+    _, dg, _ = _dfa_tables(G)
+    _, ds, _ = _dfa_tables(S)
+    start = (str(G.InitialState), str(S.InitialState))
+    seen = {start}
+    queue = deque([start])
+    pairs: Dict[str, Set[str]] = {}
+    while queue:
+        q, x = queue.popleft()
+        pairs.setdefault(x, set()).add(q)
+        for e, q2 in dg.get(q, {}).items():
+            x2 = ds.get(x, {}).get(e)
+            if x2 is not None and (q2, x2) not in seen:
+                seen.add((q2, x2))
+                queue.append((q2, x2))
+    return {x: {e for q in qs for e in dg.get(q, {})} for x, qs in pairs.items()}
+
+
+def disabled_events(obj: Any, plant: Any = None) -> Dict[str, List[str]]:
+    """Events of the alphabet with no transition in each state: `{state name: [event names]}`.
+
+    Only deterministic and nondeterministic automata are considered (an empty
+    mapping is returned for other models). With `plant`, the events are
+    restricted to those enabled in the plant states paired with the state in
+    the closed loop `plant || obj` (the classic supervisor disablement).
+    Events keep the order of the alphabet.
+    """
+
+    kind = kind_of(obj)
+    if kind not in ("automaton", "nfa"):
+        return {}
+    alphabet = [str(e) for e in obj.Events]
+    defined: Dict[str, Set[str]] = {str(s): set() for s in obj.States}
+    for t in obj.Transitions:
+        defined.setdefault(str(t.Origin), set()).add(str(t.Trigger))
+    allowed: Optional[Dict[str, Set[str]]] = None
+    if plant is not None:
+        if kind_of(plant) != "automaton" or kind != "automaton":
+            raise TypeError("plant= needs deterministic finite automata for both the supervisor and the plant")
+        allowed = _plant_enabled_by_state(obj, plant)
+    result: Dict[str, List[str]] = {}
+    for q, defs in defined.items():
+        missing = [e for e in alphabet if e not in defs]
+        if allowed is not None:
+            enabled = allowed.get(q, set())
+            missing = [e for e in missing if e in enabled]
+        if missing:
+            result[q] = missing
+    return result

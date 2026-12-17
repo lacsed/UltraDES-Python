@@ -59,6 +59,7 @@ class Style:
     uncontrollable = "#b03a2e"
     neutral = "#333333"
     disabled = "#a0a0a0"
+    stub = "#c0392b"  # disablement stubs (red dashed arrows pointing up)
     node_fill = "#ffffff"
     node_stroke = "#333333"
     highlight_fill = "#ffd966"
@@ -94,12 +95,15 @@ def _edge_colors(e: Edge, state: Optional[str]) -> Tuple[str, str, float]:
 
 
 def to_dot(graph: Graph, highlight: Iterable[str] = (), edge_states: Optional[Mapping[EdgeKey, str]] = None,
-           rankdir: str = "LR") -> str:
+           rankdir: str = "LR", stubs: Optional[Mapping[str, Iterable[str]]] = None) -> str:
     """DOT text of ``graph`` with the UltraDES-Python conventions.
 
     ``highlight`` lists node ids to fill (the simulator's current state);
     ``edge_states`` maps ``(source, target, controllable)`` to ``"enabled"`` (bold)
     or ``"disabled"`` (grey, dotted: an event the supervisor disables).
+    `stubs` maps node ids to the labels of disablement stubs: short red dashed
+    arrows pointing up from the state to an invisible point placed above it
+    (`rank=same` with an invisible edge from the point down to the state).
     """
 
     highlight = set(highlight)
@@ -133,6 +137,19 @@ def to_dot(graph: Graph, highlight: Iterable[str] = (), edge_states: Optional[Ma
         label = "\\n".join(_dot_escape(x) for x in e.labels) if graph.kind == "efa" else _dot_escape(e.label)
         out.append(f'  {e.source} -> {e.target} [label="{label}", color="{color}", fontcolor="{color}", '
                    f'style={style}, penwidth={pen}];')
+    loops = {e.source for e in graph.edges if e.source == e.target}
+    for node_id, labels in (stubs or {}).items():
+        labels = list(labels)
+        if not labels:
+            continue
+        point = f"__dis_{node_id}"
+        # A taller invisible point lifts the arrowhead above a self-loop drawn on top of the state.
+        height = "0.9" if node_id in loops else "0.01"
+        out.append(f'  {point} [shape=point, style=invis, width=0.01, height={height}, label=""];')
+        out.append(f'  {{ rank=same; {point}; {node_id}; }}')
+        out.append(f'  {point} -> {node_id} [style=invis];')
+        out.append(f'  {node_id} -> {point} [constraint=false, color="{Style.stub}", fontcolor="{Style.stub}", '
+                   f'style=dashed, arrowsize=0.6, label="{", ".join(_dot_escape(x) for x in labels)}"];')
     out.append("}")
     return "\n".join(out)
 
@@ -301,7 +318,8 @@ def _blocked(pos: Mapping[str, Tuple[float, float]], a: str, b: str) -> bool:
     return False
 
 
-def _render_python(graph: Graph, highlight: Set[str], edge_states: Mapping[EdgeKey, str], uid: str) -> str:
+def _render_python(graph: Graph, highlight: Set[str], edge_states: Mapping[EdgeKey, str], uid: str,
+                   stubs: Optional[Mapping[str, Iterable[str]]] = None) -> str:
     pos = layered_layout(graph)
     nodes = {n.id: n for n in graph.nodes}
     parts: List[str] = []
@@ -313,11 +331,13 @@ def _render_python(graph: Graph, highlight: Set[str], edge_states: Mapping[EdgeK
         xs.extend((x - pad, x + pad))
         ys.extend((y - pad, y + pad))
 
-    colors = {Style.controllable: "c", Style.uncontrollable: "u", Style.neutral: "n", Style.disabled: "d"}
+    colors = {Style.controllable: "c", Style.uncontrollable: "u", Style.neutral: "n", Style.disabled: "d",
+              Style.stub: "s"}
     defs = "".join(
         f'<marker id="{uid}-{tag}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" '
         f'orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="{color}"/></marker>'
         for color, tag in colors.items())
+    loop_top: Dict[str, float] = {}
     pairs: Dict[Tuple[str, str], List[Edge]] = {}
     for e in graph.edges:
         pairs.setdefault((e.source, e.target), []).append(e)
@@ -338,6 +358,7 @@ def _render_python(graph: Graph, highlight: Set[str], edge_states: Mapping[EdgeK
                  f"{p1[0]:.1f},{p1[1]:.1f}")
             lx, ly = x0, y0 - lift + 2
             extend(x0, y0 - lift - 10, 30)
+            loop_top[e.source] = min(loop_top.get(e.source, y0), y0 - lift - 8)
         else:
             reverse = (e.target, e.source) in pairs
             forward = x2 > x0 + 1
@@ -411,6 +432,28 @@ def _render_python(graph: Graph, highlight: Set[str], edge_states: Mapping[EdgeK
             extend(x, y, max(rx, ry) + 2)
         body.append("</g>")
         parts.append("".join(body))
+    for node_id, labels in (stubs or {}).items():
+        labels = list(labels)
+        if not labels or node_id not in pos:
+            continue
+        x, y = pos[node_id]
+        rx, ry = node_size(nodes[node_id])
+        top = y - ry
+        if node_id in loop_top:  # self-loops are drawn above the state: start the stub above them
+            top = loop_top[node_id]
+        length = 26.0
+        parts.append(f'<g class="stub" data-id="{node_id}"><title>{_xml_escape(nodes[node_id].label)}: '
+                     f'{_xml_escape(", ".join(labels))} not defined</title>'
+                     f'<path d="M{x:.1f},{top - 1:.1f} L{x:.1f},{top - length + 1:.1f}" fill="none" '
+                     f'stroke="{Style.stub}" stroke-width="1" stroke-dasharray="4,2" marker-end="url(#{uid}-s)"/>')
+        text = ", ".join(labels)
+        tx = x + 5
+        ty = top - length / 2 + 4
+        parts.append(f'<text x="{tx:.1f}" y="{ty:.1f}" text-anchor="start" fill="{Style.stub}" '
+                     f'font-size="{Style.font_size - 1}">{_xml_escape(text)}</text>')
+        parts.append("</g>")
+        extend(x, top - length - 4)
+        extend(tx + _text_width(text, Style.font_size - 1) + 2, ty)
     pad = 8
     minx, maxx, miny, maxy = min(xs) - pad, max(xs) + pad, min(ys) - pad, max(ys) + pad
     w, h = maxx - minx, maxy - miny
@@ -439,7 +482,8 @@ _COUNTER = [0]
 
 
 def render_svg(graph: Graph, engine: Optional[str] = None, highlight: Iterable[str] = (),
-               edge_states: Optional[Mapping[EdgeKey, str]] = None) -> Tuple[str, str]:
+               edge_states: Optional[Mapping[EdgeKey, str]] = None,
+               stubs: Optional[Mapping[str, Iterable[str]]] = None) -> Tuple[str, str]:
     """Render ``graph``; returns ``(svg, engine_used)``.
 
     If Graphviz fails on an automatic choice, the Python engine is used instead.
@@ -451,13 +495,13 @@ def render_svg(graph: Graph, engine: Optional[str] = None, highlight: Iterable[s
     edge_states = dict(edge_states or {})
     if engine == "graphviz":
         try:
-            return _render_graphviz(to_dot(graph, highlight, edge_states)), "graphviz"
+            return _render_graphviz(to_dot(graph, highlight, edge_states, stubs=stubs)), "graphviz"
         except Exception:
             if requested == "graphviz":
                 raise
     _COUNTER[0] += 1
     uid = f"ud{os.getpid() % 10000}x{_COUNTER[0]}"
-    return _render_python(graph, highlight, edge_states, uid), "python"
+    return _render_python(graph, highlight, edge_states, uid, stubs), "python"
 
 
 def graphviz_positions(graph: Graph, timeout: float = 30.0) -> Optional[Dict[str, Tuple[float, float]]]:

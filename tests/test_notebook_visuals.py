@@ -377,3 +377,71 @@ def test_python_engine_scales_to_thousands_of_states():
     svg, used = _render.render_svg(g, engine="python")
     assert used == "python" and svg.count('class="node"') == 2000
     assert time.perf_counter() - start < 20
+
+
+# --- disablement stubs and the 30-state limit ------------------------------------------------
+def test_default_static_limit_is_30_states():
+    assert nb.DisplayOptions().max_states == 30
+    assert nb.render(_chain(30)).svg is not None
+    d = nb.render(_chain(31))
+    assert d.svg is None and "interactive_graph" in d._repr_html_() and "30" in d._repr_html_()
+
+
+def test_disabled_events_lists_alphabet_events_missing_in_each_state():
+    plant, sup, _ = _small_factory()
+    missing = _graph.disabled_events(sup)
+    assert missing["I1|I2|E0"] == [e for e in [str(x) for x in sup.Events] if e != "a1"]
+    classic = _graph.disabled_events(sup, plant)
+    assert classic == {"I1|I2|E0": ["a2"], "W1|I2|E0": ["a2"], "I1|I2|E1": ["a1"], "I1|W2|E1": ["a1"]}
+    # the plant itself: only events that are physically impossible there
+    assert "a1" not in _graph.disabled_events(plant).get("I1|I2", [])
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_disablement_stubs_are_off_by_default_and_drawn_when_asked(engine):
+    _, sup, _ = _small_factory()
+    plain = nb.render(sup, engine=engine)
+    assert plain.disabled is False and "__dis_" not in plain.dot and 'class="stub"' not in plain.svg
+    on = nb.render(sup, engine=engine, disabled=True)
+    assert on.disabled is True
+    if engine == "graphviz":
+        assert on.dot.count("__dis_") >= 6 and "style=dashed" in on.dot
+    else:
+        assert on.svg.count('class="stub"') == 6
+    assert _render.Style.stub in on.svg
+    assert "not defined in the state" in on._repr_html_()
+    assert "__dis_" in nb.to_dot(sup, disabled=True) or engine == "python"
+    assert _render.Style.stub in nb.to_svg(sup, engine=engine, disabled=True)
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_plant_argument_restricts_stubs_to_supervisor_disablement(engine):
+    plant, sup, _ = _small_factory()
+    d = nb.render(sup, engine=engine, plant=plant)
+    assert d.disabled is True
+    assert "enabled in the plant but disabled here" in d._repr_html_()
+    if engine == "graphviz":
+        assert d.dot.count("[constraint=false") == 4
+    else:
+        assert d.svg.count('class="stub"') == 4
+    assert nb.render(sup, engine=engine, plant=plant, disabled=False).disabled is False
+
+
+def test_show_disabled_option_switches_plain_display():
+    _, sup, _ = _small_factory()
+    try:
+        nb.options.show_disabled = True
+        assert nb.render(sup).disabled is True
+    finally:
+        nb.options.show_disabled = False
+    assert nb.render(sup).disabled is False
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_simulator_supervisor_shows_disablement_stubs(engine):
+    plant, sup, _ = _small_factory()
+    sup_sim = nb.Simulator(sup)
+    svg = sup_sim.svg(engine=engine, disabled=True, plant=plant)
+    assert _render.Style.stub in svg
+    for other in (sup_sim.svg(engine=engine), nb.Simulator(plant, sup).svg(engine=engine)):
+        assert 'class="stub"' not in other and "__dis_" not in other and "not defined" not in other

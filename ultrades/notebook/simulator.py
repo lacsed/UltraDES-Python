@@ -44,6 +44,15 @@ from ultrades.notebook._requirements import require
 __all__ = ["Simulator", "simulate", "play", "trajectory", "Animation"]
 
 
+def _limit(max_states: Any) -> Optional[int]:
+    """Resolve ``"default"`` to :attr:`ultrades.notebook.options.max_states`."""
+
+    if max_states == "default":
+        from ultrades.notebook.display import options
+        return options.max_states
+    return max_states
+
+
 class _Machine:
     """Transition table of a DFA read once from the C# object."""
 
@@ -224,22 +233,35 @@ class Simulator:
         return Graph(str(self.plant.automaton.Name), "automaton", list(nodes.values()),
                      _graph._merge_edges(triples), {})
 
-    def svg(self, graph: Optional[Graph] = None, engine: Optional[str] = None, max_states: Optional[int] = 150) -> str:
+    def svg(self, graph: Optional[Graph] = None, engine: Optional[str] = None, max_states: Any = "default",
+            disabled: Optional[bool] = None, plant: Any = None) -> str:
         """SVG of the plant with the current state highlighted and its outgoing edges in bold.
 
         Edges whose events are all disabled by the supervisor are grey and dotted.
         Over ``max_states`` states only :meth:`local_graph` is drawn.
+        ``disabled=True`` adds the disablement stubs (red dashed arrows pointing up,
+        labelled with the events not defined in each state); with ``plant`` the
+        stubs only show events enabled in the paired plant state. See
+        :func:`ultrades.notebook.render`.
         """
 
+        max_states = _limit(max_states)
         if graph is None:
             if max_states is not None and len(self.plant.states) > max_states:
                 graph = self.local_graph()
             else:
                 graph = _graph.graph_of(self.plant.automaton)
         node = next((n for n in graph.nodes if n.label == str(self.state)), None)
+        stubs = None
+        if disabled is None:
+            disabled = plant is not None
+        if disabled and graph.kind in ("automaton", "nfa"):
+            by_name = _graph.disabled_events(self.plant.automaton, plant)
+            stubs = {n.id: by_name[n.label] for n in graph.nodes if n.label in by_name}
         if node is None:
-            return render_svg(graph, engine=engine)[0]
-        return render_svg(graph, engine=engine, highlight=[node.id], edge_states=self._edge_states(graph, node.id))[0]
+            return render_svg(graph, engine=engine, stubs=stubs)[0]
+        return render_svg(graph, engine=engine, highlight=[node.id], edge_states=self._edge_states(graph, node.id),
+                          stubs=stubs)[0]
 
 
 def trajectory(G: Any, word: Iterable[Any], supervisor: Any = None) -> List[Dict[str, Any]]:
@@ -254,15 +276,18 @@ def trajectory(G: Any, word: Iterable[Any], supervisor: Any = None) -> List[Dict
 # ipywidgets front end
 # ---------------------------------------------------------------------------
 
-def simulate(G: Any, supervisor: Any = None, engine: Optional[str] = None, max_states: Optional[int] = 150,
-             show_supervisor: bool = False) -> Any:
+def simulate(G: Any, supervisor: Any = None, engine: Optional[str] = None, max_states: Any = "default",
+             show_supervisor: bool = False, show_disabled: bool = True) -> Any:
     """Interactive simulator widget (needs ``ipywidgets``, from ``ultrades-python[notebook]``).
 
     Shows the plant with the current state highlighted, one button per event
     enabled in that state (blue: controllable, orange: uncontrollable; red and
     inactive: disabled by the supervisor), the generated word, and *Back* and
     *Reset* buttons. With ``show_supervisor=True`` the supervisor is drawn too,
-    with its own current state highlighted.
+    with its own current state highlighted and, unless ``show_disabled=False``,
+    with disablement stubs: red dashed arrows pointing up from each supervisor
+    state, labelled with the events that the plant enables there but the
+    supervisor does not (the supervisor disablement).
 
     Returns the ``ipywidgets.VBox``; its ``simulator`` attribute is the
     underlying :class:`Simulator` and ``refresh()`` redraws it after
@@ -270,6 +295,7 @@ def simulate(G: Any, supervisor: Any = None, engine: Optional[str] = None, max_s
     """
 
     widgets = require("ipywidgets", "simulate")
+    max_states = _limit(max_states)
     sim = Simulator(G, supervisor)
     full = None if (max_states is not None and len(sim.plant.states) > max_states) else _graph.graph_of(G)
     sup_graph = None
@@ -293,7 +319,8 @@ def simulate(G: Any, supervisor: Any = None, engine: Optional[str] = None, max_s
         if sup_sim is not None:
             sup_sim._path = [(e, s, None) for e, _, s in sim._path]
             sup_diagram.value = ("<div style='font:12px sans-serif;color:#555'>Supervisor</div>" +
-                                 (wrap(sup_sim.svg(sup_graph, engine=engine, max_states=max_states))))
+                                 (wrap(sup_sim.svg(sup_graph, engine=engine, max_states=max_states,
+                                                   disabled=show_disabled, plant=G if show_disabled else None))))
         disabled = {str(e) for e in sim.disabled_events()}
         row = []
         for ev in sim.enabled_events():
@@ -408,7 +435,7 @@ class Animation:
 
 
 def play(G: Any, word: Iterable[Any], supervisor: Any = None, interval_ms: int = 900, engine: Optional[str] = None,
-         max_states: Optional[int] = 150, max_frames: int = 300) -> Animation:
+         max_states: Any = "default", max_frames: int = 300) -> Animation:
     """Animate the run of ``word`` on ``G`` (no ipywidgets needed).
 
     Frame ``k`` shows the plant with the state reached after the first ``k``
@@ -417,6 +444,7 @@ def play(G: Any, word: Iterable[Any], supervisor: Any = None, interval_ms: int =
     """
 
     sim = Simulator(G, supervisor)
+    max_states = _limit(max_states)
     word = list(word)
     if len(word) + 1 > max_frames:
         raise ValueError(f"The word has {len(word)} events; at most {max_frames - 1} can be animated")

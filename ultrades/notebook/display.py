@@ -47,21 +47,32 @@ class DisplayOptions:
     engine:
         ``"auto"`` (Graphviz when ``dot`` is installed, else the Python engine),
         ``"graphviz"`` or ``"python"``.
+    show_disabled:
+        Draw disablement stubs by default: short red dashed arrows pointing up
+        from each state, labelled with the events of the alphabet that have no
+        transition in that state. Off by default because it is noisy for
+        plants; switch it with ``disabled=True`` on :func:`render`.
     """
 
     def __init__(self) -> None:
-        self.max_states: Optional[int] = 150
+        self.max_states: Optional[int] = 30
         self.engine: str = "auto"
+        self.show_disabled: bool = False
 
 
 options = DisplayOptions()
 
 
-def _legend(kind: str) -> str:
+def _legend(kind: str, stubs: bool = False, plant: bool = False) -> str:
     if kind == "petri":
         return ""
-    return (f' &middot; <span style="color:{Style.controllable}">&#8212; controllable</span>'
+    text = (f' &middot; <span style="color:{Style.controllable}">&#8212; controllable</span>'
             f' &middot; <span style="color:{Style.uncontrollable}">- - - uncontrollable</span>')
+    if stubs:
+        what = ("event enabled in the plant but disabled here" if plant
+                else "event of the alphabet not defined in the state")
+        text += (f' &middot; <span style="color:{Style.stub}">&#8673; - - - {what}</span>')
+    return text
 
 
 def _caption(graph_kind: str, name: str, stats: Dict[str, Any]) -> str:
@@ -90,13 +101,14 @@ class Diagram:
     """
 
     def __init__(self, svg: Optional[str], caption: str, engine: Optional[str], dot: Optional[str] = None,
-                 summary_html: Optional[str] = None, text: str = "") -> None:
+                 summary_html: Optional[str] = None, text: str = "", disabled: bool = False) -> None:
         self.svg = svg
         self.caption = caption
         self.engine = engine
         self.dot = dot
         self.summary_html = summary_html
         self._text = text
+        self.disabled = disabled
 
     def _repr_svg_(self) -> Optional[str]:
         return self.svg
@@ -184,8 +196,13 @@ def _render_efa_system(system: Any, engine: Optional[str], max_states: Optional[
     return Diagram(None, "", engine, summary_html=page, text=f"<EfaSystem with {len(blocks)} automata>")
 
 
+def _stub_map(obj: Any, graph: Any, plant: Any) -> Dict[str, List[str]]:
+    by_name = _graph.disabled_events(obj, plant)
+    return {n.id: by_name[n.label] for n in graph.nodes if n.label in by_name}
+
+
 def render(obj: Any, engine: Optional[str] = None, max_states: Any = "default", marking: Any = None,
-           highlight: Iterable[Any] = ()) -> Diagram:
+           highlight: Iterable[Any] = (), disabled: Optional[bool] = None, plant: Any = None) -> Diagram:
     """Draw an automaton, NFA, Petri net, EFA or EFA system.
 
     Parameters
@@ -202,6 +219,18 @@ def render(obj: Any, engine: Optional[str] = None, max_states: Any = "default", 
         Petri nets only: a ``Marking`` or ``{place: tokens}`` shown as token counts.
     highlight:
         States, locations or places (objects or names) to fill in yellow.
+    disabled:
+        Draw disablement stubs: for each state, a short red dashed arrow
+        pointing up to an invisible point, labelled with the events of the
+        automaton's alphabet that have no transition defined in that state
+        (several events share one arrow). ``None`` (default) uses
+        :attr:`options.show_disabled`, which is ``False``. Automata only;
+        ignored for Petri nets and EFAs.
+    plant:
+        Restrict the stubs to events that the plant enables in the plant
+        state paired with each state in the closed loop ``plant || obj``,
+        the classic supervisor disablement [CL08, Section 3.4]. Implies
+        ``disabled=True`` unless ``disabled=False``. Both must be DFAs.
 
     Returns
     -------
@@ -219,6 +248,8 @@ def render(obj: Any, engine: Optional[str] = None, max_states: Any = "default", 
     kind = _graph.kind_of(obj)
     if kind is None:
         raise TypeError(f"Cannot draw objects of type {type(obj).__name__}")
+    if disabled is None:
+        disabled = True if plant is not None else options.show_disabled
     if kind == "efa_system":
         return _render_efa_system(obj, engine, max_states)
     size = _graph.size_of(obj)
@@ -228,29 +259,37 @@ def render(obj: Any, engine: Optional[str] = None, max_states: Any = "default", 
     graph = _graph.graph_of(obj, marking=marking)
     wanted = {str(h) for h in highlight}
     ids = [n.id for n in graph.nodes if n.label in wanted]
-    svg, used = render_svg(graph, engine=engine, highlight=ids)
-    caption = _caption(graph.kind, graph.name, graph.stats) + _legend(graph.kind)
-    return Diagram(svg, caption, used, dot=_graph_to_dot(graph, ids), text=text)
+    stubs = _stub_map(obj, graph, plant) if disabled else {}
+    svg, used = render_svg(graph, engine=engine, highlight=ids, stubs=stubs)
+    caption = _caption(graph.kind, graph.name, graph.stats) + _legend(graph.kind, bool(stubs), plant is not None)
+    return Diagram(svg, caption, used, dot=_graph_to_dot(graph, ids, stubs=stubs), text=text,
+                   disabled=bool(stubs))
 
 
-def to_svg(obj: Any, engine: Optional[str] = None, marking: Any = None) -> str:
-    """SVG text of ``obj`` (no size guard); see :func:`render`."""
+def to_svg(obj: Any, engine: Optional[str] = None, marking: Any = None, disabled: Optional[bool] = None,
+           plant: Any = None) -> str:
+    """SVG text of ``obj`` (no size guard); see :func:`render` for ``disabled`` and ``plant``."""
 
-    svg = render(obj, engine=engine, max_states=None, marking=marking).svg
+    svg = render(obj, engine=engine, max_states=None, marking=marking, disabled=disabled, plant=plant).svg
     if svg is None:
         raise TypeError(f"No single SVG for {type(obj).__name__}; use render() instead")
     return svg
 
 
-def to_dot(obj: Any, marking: Any = None) -> str:
+def to_dot(obj: Any, marking: Any = None, disabled: Optional[bool] = None, plant: Any = None) -> str:
     """Graphviz DOT text of ``obj`` with the UltraDES-Python conventions (left to right).
 
     For automata the C# property ``ToDotCode`` gives the library's own,
     unstyled DOT; this function adds the initial arrow, controllability styling
-    and a left-to-right layout.
+    and a left-to-right layout. ``disabled`` and ``plant`` add the disablement
+    stubs (see :func:`render`).
     """
 
-    return _graph_to_dot(_graph.graph_of(obj, marking=marking))
+    if disabled is None:
+        disabled = True if plant is not None else options.show_disabled
+    graph = _graph.graph_of(obj, marking=marking)
+    stubs = _stub_map(obj, graph, plant) if disabled else {}
+    return _graph_to_dot(graph, stubs=stubs)
 
 
 def _plain_repr(obj: Any) -> str:
