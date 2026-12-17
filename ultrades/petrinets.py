@@ -132,56 +132,46 @@ def incidence_matrix(P):
     return P.IncidenceMatrix();  
 
 def show_petri_net(P):
+    """Display the Petri net ``P`` as a diagram in the running notebook.
+
+    Inside IPython the net is drawn as static SVG by
+    :func:`ultrades.notebook.render` (places as circles, transitions as bars,
+    arc weights above 1 as labels [Mur89]); use
+    ``ultrades.notebook.render(P, marking=m)`` to show a marking. Outside
+    IPython the previous behaviour is kept: an
+    :class:`IPython.display.Javascript` object that loads viz.js is returned.
+    """
     ipython = get_ipython()
-    shell_type = ipython.__class__.__name__ if ipython is not None else None
-    
-    if shell_type == 'Shell':
-        timestamp = str(time.time())
-        hash_obj = hashlib.md5(timestamp.encode())
-        div_id = "out_" + hash_obj.hexdigest()
+    if ipython is None:
+        return _legacy_show_petri_net_js(P)
+    from ultrades.notebook.display import render
 
-        htmlContent = f'''
-        <div id="{div_id}"></div>
-        <script>
-            let targetDiv = document.querySelector("#{div_id}");
-            const renderPetriNet = () => {{
-                targetDiv.innerHTML = Viz(`{P.ToDotCode().replace("rankdir=TB", "rankdir=LR")}`, 'svg');
-            }};
-            if (typeof Viz === "undefined") {{
-                const script = document.createElement("script");
-                script.src = "https://github.com/mdaines/viz.js/releases/download/v1.8.1-pre.5/viz.js";
-                script.onload = renderPetriNet;
-                document.head.appendChild(script);
-            }} else {{
-                renderPetriNet();
-            }}
-        </script>
-        '''
+    display(render(P))
 
-        return display(HTML(htmlContent))
-    else:
-        timestamp = str(time.time())
-        hash_obj = hashlib.md5(timestamp.encode())
-        div_id = "out_" + hash_obj.hexdigest()
 
-        display(HTML(f'<div id="{div_id}"></div>'))
+def _legacy_show_petri_net_js(P):
+    """Legacy behaviour of :func:`show_petri_net` outside IPython (viz.js from a URL)."""
+    timestamp = str(time.time())
+    hash_obj = hashlib.md5(timestamp.encode())
+    div_id = "out_" + hash_obj.hexdigest()
 
-        code = f'''
-        let targetDiv = document.querySelector("#{div_id}");
-        const renderPetriNet = () => {{
-            targetDiv.innerHTML = Viz(`{P.ToDotCode().replace("rankdir=TB", "rankdir=LR")}`, 'svg');
-        }};
-        if (typeof Viz === "undefined") {{
-            const script = document.createElement("script");
-            script.src = "https://github.com/mdaines/viz.js/releases/download/v1.8.1-pre.5/viz.js";
-            script.onload = renderPetriNet;
-            document.head.appendChild(script);
-        }} else {{
-            renderPetriNet();
-        }}'''
+    display(HTML(f'<div id="{div_id}"></div>'))
 
-        return Javascript(code)
+    code = f'''
+    let targetDiv = document.querySelector("#{div_id}");
+    const renderPetriNet = () => {{
+        targetDiv.innerHTML = Viz(`{P.ToDotCode().replace("rankdir=TB", "rankdir=LR")}`, 'svg');
+    }};
+    if (typeof Viz === "undefined") {{
+        const script = document.createElement("script");
+        script.src = "https://github.com/mdaines/viz.js/releases/download/v1.8.1-pre.5/viz.js";
+        script.onload = renderPetriNet;
+        document.head.appendChild(script);
+    }} else {{
+        renderPetriNet();
+    }}'''
 
+    return Javascript(code)
 
 
 # =====================================================================
@@ -1300,3 +1290,12 @@ def to_maxplus_teg(graph: _Any) -> _Any:
         places.append(maxplus.teg_place(_name_of(arc.Via), _name_of(arc.From), _name_of(arc.To), delay, int(arc.Tokens)))
     transitions = [_name_of(t) for t in graph.Transitions]
     return maxplus.timed_event_graph(transitions, places)
+
+
+# Rich notebook display: writing a Petri net in a cell draws it (see ultrades.notebook.display).
+try:
+    from ultrades.notebook.display import _auto_register as _nb_auto_register
+
+    _nb_auto_register(PetriNet)
+except Exception:  # pragma: no cover - display must never break the import
+    pass

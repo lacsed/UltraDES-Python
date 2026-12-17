@@ -806,55 +806,48 @@ def write_fm(G, path):
     G.ToFM(os.fspath(path))
 
 def show_automaton(G):
+    """Display ``G`` as a diagram in the running notebook.
+
+    Inside IPython (Colab, JupyterLab, classic Notebook, VS Code) the automaton
+    is drawn as static SVG by :func:`ultrades.notebook.render` (Graphviz when
+    available, otherwise a built-in Python layout), so it renders everywhere
+    and is saved with the notebook; models above the size guard show a summary.
+    Writing ``G`` as the last expression of a cell has the same effect.
+
+    Outside IPython the previous behaviour is kept: an
+    :class:`IPython.display.Javascript` object that loads viz.js is returned.
+    """
     ipython = get_ipython()
-    shell_type = ipython.__class__.__name__ if ipython is not None else None
-    
-    if shell_type == 'Shell':
-        timestamp = str(time.time())
-        hash_obj = hashlib.md5(timestamp.encode())
-        div_id = "out_" + hash_obj.hexdigest()
+    if ipython is None:
+        return _legacy_show_automaton_js(G)
+    from ultrades.notebook.display import render
 
-        htmlContent = f'''
-        <div id="{div_id}"></div>
-        <script>
-            let targetDiv = document.querySelector("#{div_id}");
-            const renderAutomaton = () => {{
-                targetDiv.innerHTML = Viz(`{G.ToDotCode.replace("rankdir=TB", "rankdir=LR")}`, 'svg');
-            }};
-            if (typeof Viz === "undefined") {{
-                const script = document.createElement("script");
-                script.src = "https://github.com/mdaines/viz.js/releases/download/v1.8.1-pre.5/viz.js";
-                script.onload = renderAutomaton;
-                document.head.appendChild(script);
-            }} else {{
-                renderAutomaton();
-            }}
-        </script>
-        '''
+    display(render(G))
 
-        return display(HTML(htmlContent))
-    else:
-        timestamp = str(time.time())
-        hash_obj = hashlib.md5(timestamp.encode())
-        div_id = "out_" + hash_obj.hexdigest()
 
-        display(HTML(f'<div id="{div_id}"></div>'))
+def _legacy_show_automaton_js(G):
+    """Legacy behaviour of :func:`show_automaton` outside IPython (viz.js from a URL)."""
+    timestamp = str(time.time())
+    hash_obj = hashlib.md5(timestamp.encode())
+    div_id = "out_" + hash_obj.hexdigest()
 
-        code = f'''
-        let targetDiv = document.querySelector("#{div_id}");
-        const renderAutomaton = () => {{
-            targetDiv.innerHTML = Viz(`{G.ToDotCode.replace("rankdir=TB", "rankdir=LR")}`, 'svg');
-        }};
-        if (typeof Viz === "undefined") {{
-            const script = document.createElement("script");
-            script.src = "https://github.com/mdaines/viz.js/releases/download/v1.8.1-pre.5/viz.js";
-            script.onload = renderAutomaton;
-            document.head.appendChild(script);
-        }} else {{
-            renderAutomaton();
-        }}'''
+    display(HTML(f'<div id="{div_id}"></div>'))
 
-        return Javascript(code)
+    code = f'''
+    let targetDiv = document.querySelector("#{div_id}");
+    const renderAutomaton = () => {{
+        targetDiv.innerHTML = Viz(`{G.ToDotCode.replace("rankdir=TB", "rankdir=LR")}`, 'svg');
+    }};
+    if (typeof Viz === "undefined") {{
+        const script = document.createElement("script");
+        script.src = "https://github.com/mdaines/viz.js/releases/download/v1.8.1-pre.5/viz.js";
+        script.onload = renderAutomaton;
+        document.head.appendChild(script);
+    }} else {{
+        renderAutomaton();
+    }}'''
+
+    return Javascript(code)
 
 # Observer Algorithms
 def observer_property_verify(G, events):
@@ -1273,3 +1266,20 @@ def to_efa(G, name=None):
 def to_efa_system(G):
     """The automaton as a one-plant ``EfaSystem`` (3.1.0)."""
     return G.ToEfaSystem()
+
+
+# Rich notebook display: writing an automaton in a cell draws it (see ultrades.notebook.display).
+def _register_rich_display():
+    from ultrades.notebook.display import _auto_register
+
+    import UltraDES as _ultrades_ns
+
+    nfa = getattr(_ultrades_ns, "NondeterministicFiniteAutomaton", None) or getattr(
+        _ultrades_ns, "NonDeterministicFiniteAutomaton", None)
+    _auto_register(DeterministicFiniteAutomaton, *([nfa] if isinstance(nfa, type) else []))
+
+
+try:
+    _register_rich_display()
+except Exception:  # pragma: no cover - display must never break the import
+    pass
