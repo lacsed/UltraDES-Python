@@ -84,12 +84,46 @@ G2 = dfa(
 Gp = parallel_composition(G1, G2); 
 ```
 
-### Showing the Automaton (only on Jupyter Lab)
+### Showing automata in notebooks
+
+In Colab, JupyterLab, classic Notebook and VS Code, an automaton (or Petri net, EFA or EFA
+system) written as the last expression of a cell is drawn as a diagram. The diagram is static
+SVG, so it is saved in the notebook and also shows on GitHub. The initial state has an entering
+arrow, marked states are double circles, controllable events are solid blue edges and
+uncontrollable events are dashed red edges.
 
 ```py
- show_automaton(Gp)
- ```
- 
+Gp                     # draws the diagram
+show_automaton(Gp)     # same, as before
+```
+
+Graphviz (`dot`) is used when it is installed (Colab has it); otherwise a built-in Python layout
+draws the diagram, with no extra software and no network access. Models with more than 150
+states show a summary instead (`ultrades.notebook.options.max_states`).
+
+### Notebook tools (`ultrades.notebook`)
+
+```bash
+pip install "ultrades-python[notebook]"   # adds ipywidgets, matplotlib and graphviz
+```
+
+```py
+import ultrades.notebook as nb
+
+nb.render(G, engine="python")             # Diagram object; .svg, .save("G.svg")
+nb.simulate(G, supervisor=S)              # widget: buttons for the enabled events, word, back, reset
+nb.play(G, ["a1", "b1", "a2"])            # animation of a run (works in the saved notebook)
+nb.Simulator(G, S).enabled_events()       # the same engine, driven from code
+nb.interactive_graph(Big)                 # pan, zoom, drag and search; for thousands of states
+nb.plot_gantt(heap, word)                 # UltraDES.MaxPlus heap of pieces as a Gantt chart
+nb.plot_makespan(heap, {"w1": w1, "w2": w2})
+nb.plot_worst_case_heights(mp.heap_automaton(heap), G, 10)
+```
+
+In the simulator, events that the supervisor disables in the current state are shown in red and
+cannot be clicked. Diagrams, `play`, `Simulator` and `interactive_graph` need none of the
+optional packages; `simulate` needs ipywidgets and the plots need matplotlib.
+
  ## What's new in 3.1.0
 
 UltraDES-Python 3.1.0 follows [UltraDES 3.1.1](https://www.nuget.org/packages/UltraDES/3.1.1) and
@@ -218,6 +252,7 @@ bisimulation.is_observationally_equivalent(G1, G2, ["tau"])
  ## Try UltraDES-Python
  
 <a href="https://colab.research.google.com/github/lacsed/UltraDES-Python/blob/master/examples/UltraDES_Python_3_1_0_Examples.ipynb"><img src="https://img.shields.io/static/v1?label=Go%20to&message=Examples%203.1.0&color=blue&style=for-the-badge"></a>
+<a href="https://colab.research.google.com/github/lacsed/UltraDES-Python/blob/master/examples/UltraDES_Python_Notebook_Visuals.ipynb"><img src="https://img.shields.io/static/v1?label=Go%20to&message=Notebook%20visuals&color=green&style=for-the-badge"></a>
 
 The notebook covers the classic functions, the 3.0.0 features (compositional and symbolic synthesis, CIF, opacity, detectability, bisimulation, ULDS) and the new 3.1.0 features (pipe operators, common transition-system interfaces, Petri net analysis, supervision, diagnosis, GSPNs and TEGs, model conversions, EFAs, Brandin–Wonham timed DES and max-plus algebra). Earlier notebooks for UltraDES-Python 3.0.0 and 0.0.7 are kept for reference:
 

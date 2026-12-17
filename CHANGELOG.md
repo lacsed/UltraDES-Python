@@ -2,6 +2,35 @@
 
 All notable changes to UltraDES-Python are documented in this file.
 
+## [Unreleased]
+
+### Added
+- `ultrades.notebook`, notebook tools (optional extra `pip install "ultrades-python[notebook]"` for
+  ipywidgets, matplotlib and graphviz):
+  - Rich display: automata, NFAs, Petri nets, EFAs and EFA systems are drawn as static SVG when
+    they are the last expression of a cell (Colab, JupyterLab, classic Notebook, VS Code; the
+    output is saved in the notebook). Graphviz `dot` is used when available, otherwise a
+    built-in layered layout in pure Python. Initial-state arrow, marked states as double
+    circles, controllable events solid and uncontrollable events dashed, left-to-right layout.
+    Models over `options.max_states` (150) show a summary. `render`, `to_svg`, `to_dot`,
+    `Diagram`, `enable_rich_display`, `disable_rich_display` (opt out with
+    `ULTRADES_RICH_DISPLAY=0`).
+  - `Simulator` (step, back, reset, run, enabled/disabled events, supervisor mode following
+    G || S), `trajectory`, the ipywidgets front end `simulate` and the self-contained animation
+    `play`.
+  - UltraDES.MaxPlus charts: `heap_schedule` (occupation intervals of each slot, read from the
+    library's upper contours), `plot_gantt`, `makespan_curve`, `plot_makespan`,
+    `plot_worst_case_heights` and `plot_daters`.
+  - `interactive_graph`: pan, zoom, drag, search and neighborhood highlight for large models,
+    using a vendored Cytoscape.js 3.35.1 (MIT) inside an iframe, with no network access needed.
+- Example notebook `examples/UltraDES_Python_Notebook_Visuals.ipynb`.
+
+### Changed
+- `show_automaton` and `show_petri_net` keep their signatures but, inside IPython, now display
+  the static SVG diagram instead of loading viz.js 1.8.1 from GitHub, which only worked in Colab.
+  Outside IPython they still return the previous `Javascript` object.
+- The CI installs the `notebook` extra and, on Linux, Graphviz.
+
 ## [3.1.1] - 2026-12-16
 
 ### Changed
