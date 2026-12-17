@@ -98,8 +98,14 @@ show_automaton(Gp)     # same, as before
 ```
 
 Graphviz (`dot`) is used when it is installed (Colab has it); otherwise a built-in Python layout
-draws the diagram, with no extra software and no network access. Models with more than 150
-states show a summary instead (`ultrades.notebook.options.max_states`).
+draws the diagram, with no extra software and no network access. Models with more than 30
+states show a summary instead (`ultrades.notebook.options.max_states`), which points to
+`ultrades.notebook.interactive_graph`.
+
+Disablement stubs can be added with `nb.render(S, disabled=True)`: from each state, a short red dashed
+arrow points up and is labelled with the events of the alphabet that have no transition in that state.
+They are off by default (`nb.options.show_disabled`). For a supervisor, `nb.render(S, plant=G)` keeps only
+the events that the plant enables in the corresponding state, that is, the events disabled by the supervisor.
 
 ### Notebook tools (`ultrades.notebook`)
 
@@ -111,6 +117,7 @@ pip install "ultrades-python[notebook]"   # adds ipywidgets, matplotlib and grap
 import ultrades.notebook as nb
 
 nb.render(G, engine="python")             # Diagram object; .svg, .save("G.svg")
+nb.render(S, plant=G)                    # supervisor with disablement stubs (events disabled by S)
 nb.simulate(G, supervisor=S)              # widget: buttons for the enabled events, word, back, reset
 nb.play(G, ["a1", "b1", "a2"])            # animation of a run (works in the saved notebook)
 nb.Simulator(G, S).enabled_events()       # the same engine, driven from code

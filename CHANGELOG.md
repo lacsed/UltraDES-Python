@@ -12,7 +12,7 @@ All notable changes to UltraDES-Python are documented in this file.
     output is saved in the notebook). Graphviz `dot` is used when available, otherwise a
     built-in layered layout in pure Python. Initial-state arrow, marked states as double
     circles, controllable events solid and uncontrollable events dashed, left-to-right layout.
-    Models over `options.max_states` (150) show a summary. `render`, `to_svg`, `to_dot`,
+    Models over `options.max_states` (30) show a summary. `render`, `to_svg`, `to_dot`,
     `Diagram`, `enable_rich_display`, `disable_rich_display` (opt out with
     `ULTRADES_RICH_DISPLAY=0`).
   - `Simulator` (step, back, reset, run, enabled/disabled events, supervisor mode following
@@ -26,6 +26,15 @@ All notable changes to UltraDES-Python are documented in this file.
 - Example notebook `examples/UltraDES_Python_Notebook_Visuals.ipynb`.
 
 ### Changed
+- Static diagrams are drawn for models with up to 30 states by default (`options.max_states`, previously 150);
+  larger models show the summary that points to `interactive_graph`.
+- `simulate(..., show_supervisor=True)` draws the supervisor with disablement stubs by default
+  (`show_disabled=False` hides them).
+- Disablement stubs: `render`, `to_svg` and `to_dot` accept `disabled=` and `plant=`, and `Diagram.disabled`
+  tells whether stubs were drawn. A stub is a short red dashed arrow pointing up from a state to an invisible
+  point, labelled with the events of the alphabet that have no transition in that state (both rendering
+  engines). `plant=` keeps only the events enabled in the paired plant state (supervisor disablement).
+  Default off (`options.show_disabled = False`).
 - `show_automaton` and `show_petri_net` keep their signatures but, inside IPython, now display
   the static SVG diagram instead of loading viz.js 1.8.1 from GitHub, which only worked in Colab.
   Outside IPython they still return the previous `Javascript` object.
