@@ -26,6 +26,15 @@ setuptools.setup(
         "pythonnet>=3.0.0",
         "ipython",
     ],
+    # Notebook tools (ultrades.notebook): simulator widget, MaxPlus charts and the
+    # Python bindings of Graphviz. Diagrams and the interactive graph work without them.
+    extras_require={
+        "notebook": [
+            "ipywidgets>=7.6",
+            "matplotlib>=3.3",
+            "graphviz>=0.17",
+        ],
+    },
     # The managed assembly is fetched on first use, not bundled into the wheel.
     package_data={},
     include_package_data=True,

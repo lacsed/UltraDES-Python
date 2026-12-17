@@ -1105,3 +1105,12 @@ def add_tick_self_loops(clock: Any, automaton: Any, locations: Iterable[str], ti
     if saturating:
         return clock.AddSaturatingTickSelfLoops(unwrap(automaton), tick, names)
     return clock.AddTickSelfLoops(unwrap(automaton), tick, names)
+
+
+# Rich notebook display: writing an EFA or EFA system in a cell draws it (see ultrades.notebook.display).
+try:
+    from ultrades.notebook.display import _auto_register as _nb_auto_register
+
+    _nb_auto_register(ExtendedFiniteAutomaton, EfaSystem)
+except Exception:  # pragma: no cover - display must never break the import
+    pass
